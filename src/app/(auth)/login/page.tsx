@@ -1,0 +1,209 @@
+'use client';
+
+import { useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/hooks/use-auth';
+import {
+  getAuthErrorMessage,
+  signInWithEmail,
+  signInWithGoogle,
+} from '@/lib/firebase/auth';
+
+export default function LoginPage() {
+  const router = useRouter();
+  const { user, loading } = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!loading && user) {
+      router.replace('/notebooks');
+    }
+  }, [loading, user, router]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (!form.checkValidity()) {
+      form.reportValidity();
+      return;
+    }
+
+    setError(null);
+    setSubmitting(true);
+    try {
+      await signInWithEmail(email.trim(), password);
+      router.replace('/notebooks');
+    } catch (err) {
+      setError(getAuthErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleGoogleSignIn() {
+    setError(null);
+    setGoogleLoading(true);
+    try {
+      await signInWithGoogle();
+      router.replace('/notebooks');
+    } catch (err) {
+      setError(getAuthErrorMessage(err));
+    } finally {
+      setGoogleLoading(false);
+    }
+  }
+
+  const isBusy = submitting || googleLoading;
+
+  return (
+    <main className="min-h-screen flex items-center justify-center px-4 py-10 bg-slate-50">
+      <div className="w-full max-w-md bg-white rounded-2xl border border-slate-900/8 shadow-sm p-6 sm:p-8">
+        <div className="mb-6 text-center">
+          <div className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-600 text-white font-bold text-lg mb-3">
+            C
+          </div>
+          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+            Masuk ke CoNote
+          </h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Lanjutkan catatan dan diskusi belajarmu
+          </p>
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700"
+          >
+            {error}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="field min-w-0">
+            <label
+              htmlFor="login-email"
+              className="block text-sm font-medium text-slate-700 mb-1"
+            >
+              Email
+            </label>
+            <span id="login-email-hint" className="block text-xs text-slate-500 mb-1.5">
+              Format: kamu@contoh.com
+            </span>
+            <input
+              id="login-email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              spellCheck={false}
+              enterKeyHint="next"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              aria-describedby="login-email-hint"
+              disabled={isBusy}
+              className="auth-input w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/15 disabled:opacity-60"
+              placeholder="kamu@contoh.com"
+            />
+            <p id="login-email-error" className="error-msg">
+              Masukkan alamat email yang valid (contoh: kamu@contoh.com).
+            </p>
+          </div>
+
+          <div className="field min-w-0">
+            <label
+              htmlFor="login-password"
+              className="block text-sm font-medium text-slate-700 mb-1.5"
+            >
+              Kata Sandi
+            </label>
+            <div className="relative">
+              <input
+                id="login-password"
+                name="password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                enterKeyHint="done"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={isBusy}
+                className="auth-input w-full min-w-0 rounded-xl border border-slate-200 bg-white pl-3.5 pr-16 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/15 disabled:opacity-60"
+                placeholder="Masukkan kata sandi"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                disabled={isBusy}
+                aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-600/30 disabled:opacity-60"
+              >
+                {showPassword ? 'Tutup' : 'Lihat'}
+              </button>
+            </div>
+            <p id="login-password-error" className="error-msg">
+              Kata sandi wajib diisi.
+            </p>
+          </div>
+
+          <button
+            type="submit"
+            disabled={isBusy}
+            className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-[transform,background-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-indigo-700 active:scale-[0.97] disabled:opacity-60 disabled:pointer-events-none"
+          >
+            {submitting ? 'Memproses...' : 'Masuk'}
+          </button>
+        </form>
+
+        <div className="my-5 flex items-center gap-3">
+          <div className="h-px flex-1 bg-slate-200" />
+          <span className="text-xs font-medium text-slate-400">atau</span>
+          <div className="h-px flex-1 bg-slate-200" />
+        </div>
+
+        <button
+          type="button"
+          onClick={handleGoogleSignIn}
+          disabled={isBusy}
+          className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-[transform,background-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-slate-50 active:scale-[0.97] disabled:opacity-60 disabled:pointer-events-none"
+        >
+          <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="#4285F4"
+              d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+            />
+            <path
+              fill="#34A853"
+              d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+            />
+            <path
+              fill="#FBBC05"
+              d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+            />
+            <path
+              fill="#EA4335"
+              d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+            />
+          </svg>
+          {googleLoading ? 'Menghubungkan...' : 'Masuk dengan Google'}
+        </button>
+
+        <p className="mt-6 text-center text-sm text-slate-600">
+          Belum punya akun?{' '}
+          <Link
+            href="/register"
+            className="font-semibold text-indigo-600 hover:text-indigo-700"
+          >
+            Daftar sekarang
+          </Link>
+        </p>
+      </div>
+    </main>
+  );
+}
