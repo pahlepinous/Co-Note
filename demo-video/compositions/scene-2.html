@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <link rel="stylesheet" href="../shared.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+  </head>
+  <body>
+    <div id="scene-root" data-composition-id="scene-2" data-width="1920" data-height="1080">
+      <div class="scene-container">
+        <div id="s2-head" class="scene-header-compact">
+          <h2 class="headline-sm">Semua bahan masuk ke satu notebook.</h2>
+          <p class="subhead-sm">Tanya apa saja, jawabannya merujuk langsung ke sumber yang kamu pilih.</p>
+        </div>
+
+        <div id="s2-browser" class="browser-window">
+          <div class="browser-topbar">
+            <div class="brand-row" data-layout-ignore>
+              <span class="brand-mark">C</span>
+              <span>CoNote</span>
+            </div>
+            <div class="notebook-title-bar" data-layout-ignore>Biologi: Fotosintesis</div>
+            <div class="points-badge" data-layout-ignore>29 poin</div>
+          </div>
+
+          <div class="workspace-grid">
+            <div class="col-studio">
+              <div class="col-label" data-layout-ignore><span>Studio</span></div>
+              <div class="source-item">
+                <div class="source-item-title" data-layout-ignore>Ringkasan Audio</div>
+                <div class="source-item-sub" data-layout-ignore>Podcast 2 suara · 3 poin</div>
+              </div>
+              <div class="source-item">
+                <div class="source-item-title" data-layout-ignore>Rangkuman PDF</div>
+                <div class="source-item-sub" data-layout-ignore>Poin inti &amp; kuis · 1 poin</div>
+              </div>
+            </div>
+
+            <div class="col-chat">
+              <div class="chat-thread">
+                <div id="s2-q" class="bubble-user">
+                  Apa bedanya reaksi terang dan gelap?
+                </div>
+
+                <div id="s2-a" class="bubble-ai">
+                  <strong>Reaksi terang</strong> memakai cahaya di tilakoid<span class="cite-chip" data-layout-ignore>[1]</span>.
+                  <strong>Reaksi gelap</strong> mengolah CO2 di stroma<span class="cite-chip" data-layout-ignore>[2]</span>.
+                  <div class="cite-bar">
+                    <span id="s2-cite-btn" class="cite-source-btn" data-layout-ignore>
+                      <span class="cite-chip" data-layout-ignore>[1]</span> Bab-04-Fotosintesis.pdf
+                    </span>
+                    <span class="cite-source-btn" data-layout-ignore>
+                      <span class="cite-chip" data-layout-ignore>[2]</span> Rekaman-Kelas.mp3
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="composer-bar" data-layout-ignore>
+                <span>Tanyakan materi dari sumber tercentang...</span>
+                <span class="send-pill">Kirim</span>
+              </div>
+            </div>
+
+            <div class="col-sources">
+              <div class="col-label" data-layout-ignore>
+                <span>Sumber</span>
+                <span>3 / 3 aktif</span>
+              </div>
+              <div id="s2-src-1" class="source-item">
+                <span class="type-pill pill-pdf" data-layout-ignore>PDF</span>
+                <span class="type-pill pill-ready" data-layout-ignore>Siap</span>
+                <div class="source-item-title" data-layout-ignore>Bab-04-Fotosintesis.pdf</div>
+                <div class="source-item-sub" data-layout-ignore>14 hlm · Teks terindeks</div>
+              </div>
+              <div class="source-item">
+                <span class="type-pill pill-mp3" data-layout-ignore>MP3</span>
+                <span class="type-pill pill-ready" data-layout-ignore>Siap</span>
+                <div class="source-item-title" data-layout-ignore>Rekaman-Kelas.mp3</div>
+                <div class="source-item-sub" data-layout-ignore>Transkrip · file asli dihapus</div>
+              </div>
+              <div class="source-item">
+                <span class="type-pill pill-url" data-layout-ignore>URL</span>
+                <span class="type-pill pill-ready" data-layout-ignore>Siap</span>
+                <div class="source-item-title" data-layout-ignore>belajarbiologi.id/calvin</div>
+                <div class="source-item-sub" data-layout-ignore>Artikel ringkas</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#s2-head', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: 'power3.out' }, 0.1)
+        .fromTo('#s2-browser', { opacity: 0, y: 24, scale: 0.97 }, { opacity: 1, y: 0, scale: 1, duration: 0.55, ease: 'power3.out' }, 0.3)
+        .fromTo('#s2-q', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }, 0.9)
+        .fromTo('#s2-a', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: 'power2.out' }, 1.45)
+        .to('#s2-cite-btn', { scale: 1.05, duration: 0.25, ease: 'power2.out' }, 5.0)
+        .to('#s2-cite-btn', { scale: 1, duration: 0.25, ease: 'power2.inOut' }, 5.3)
+        .to('#s2-src-1', { scale: 1.03, duration: 0.3, ease: 'power2.out' }, 5.2)
+        .to('#s2-src-1', { scale: 1, duration: 0.3, ease: 'power2.inOut' }, 5.9);
+      window.__timelines['scene-2'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

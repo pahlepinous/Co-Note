@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=2560, height=1440" />
+    <link rel="stylesheet" href="../shared.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+  </head>
+  <body>
+    <div id="scene-root" data-composition-id="scene-1" data-width="2560" data-height="1440">
+      <div class="bento-stage">
+        <div class="top-bar">
+          <div>
+            <div id="e1-eyebrow" class="eyebrow-tag" data-layout-ignore>
+              <span class="eyebrow-dot"></span>
+              <span>01 · IMPOR TAUTAN WEB</span>
+            </div>
+            <h1 id="e1-h1" class="editorial-h1">Dua puluh tab browser? Rapikan jadi satu.</h1>
+            <p id="e1-sub" class="editorial-sub">Tempel link artikel Kimia ke CoNote dan ambil teks bersihnya.</p>
+          </div>
+          <div class="brand-badge" data-layout-ignore>
+            <span class="brand-sq">C</span>
+            <span>CoNote</span>
+          </div>
+        </div>
+
+        <div class="compare-grid">
+          <div id="e1-chaos" class="chaos-pane">
+            <div class="pane-cap" data-layout-ignore>SEBELUM · TAB MENUMPUK</div>
+            <div class="tab-chip">
+              <span class="tab-title">Pengertian Katalis Kimia</span>
+              <span class="tab-tag" data-layout-ignore>TAB 08</span>
+            </div>
+            <div class="tab-chip">
+              <span class="tab-title">Grafik Energi Aktivasi</span>
+              <span class="tab-tag" data-layout-ignore>TAB 14</span>
+            </div>
+            <div class="tab-chip">
+              <span class="tab-title">Contoh Laju Reaksi</span>
+              <span class="tab-tag" data-layout-ignore>TAB 20</span>
+            </div>
+          </div>
+
+          <div id="e1-clean" class="bento-card clean-pane">
+            <div class="url-input-box">
+              <span class="url-text" data-layout-ignore>https://artikelkimia.id/katalis</span>
+              <span id="e1-btn" class="btn-scrape" data-layout-ignore>Ambil Teks</span>
+            </div>
+
+            <div id="e1-doc" class="extracted-doc">
+              <span class="doc-badge" data-layout-ignore>TEKS BERSIH SIAP DICARI · 1.240 KATA</span>
+              <div class="doc-h">Kimia: Laju Reaksi dan Katalis</div>
+              <div class="doc-p">Katalis mempercepat reaksi dengan menurunkan energi aktivasi.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      // Frame 0 holds visible headline + chaotic tabs + URL input clearly
+      tl.set('#e1-doc', { opacity: 0.25, y: 18 }, 0)
+        // 4.1s ("Tempel saja tautan artikelnya ke CoNote.") -> button press
+        .to('#e1-btn', { scale: 0.94, duration: 0.14, ease: 'power2.out' }, 4.25)
+        .to('#e1-btn', { scale: 1, duration: 0.2, ease: 'back.out(1.5)' }, 4.42)
+        // 5.2s ("Halaman web langsung dirapikan...") -> extracted doc pops cleanly + chaos fades gently
+        .to('#e1-doc', { opacity: 1, y: 0, duration: 0.45, ease: 'power3.out' }, 5.1)
+        .to('#e1-chaos', { opacity: 0.62, scale: 0.98, duration: 0.5, ease: 'power2.out' }, 6.9);
+
+      window.__timelines['scene-1'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

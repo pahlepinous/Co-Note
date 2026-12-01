@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { applyPointPackage } from '@/lib/firebase/admin-points';
+import { applyPointPackage, DemoPurchaseLimitError } from '@/lib/firebase/admin-points';
 import { verifyAuthToken } from '@/lib/firebase/verify-token';
 import { POINT_PACKAGES } from '@/lib/points';
 import type { PointPackageId } from '@/types';
@@ -15,6 +15,16 @@ export async function POST(req: Request): Promise<NextResponse> {
   const auth = await verifyAuthToken(req);
   if (!auth) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  if (process.env.ENABLE_DEMO_BILLING !== 'true') {
+    return NextResponse.json(
+      {
+        error: 'Simulasi pembelian paket sedang dinonaktifkan pada environment ini.',
+        code: 'DEMO_BILLING_DISABLED',
+      },
+      { status: 403 }
+    );
   }
 
   let body: unknown;
@@ -51,6 +61,12 @@ export async function POST(req: Request): Promise<NextResponse> {
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (error) {
+    if (error instanceof DemoPurchaseLimitError) {
+      return NextResponse.json(
+        { error: error.message, code: 'DEMO_PURCHASE_LIMIT' },
+        { status: 403 }
+      );
+    }
     if (error instanceof Error && error.message.includes('tidak ditemukan')) {
       return NextResponse.json({ error: error.message }, { status: 404 });
     }

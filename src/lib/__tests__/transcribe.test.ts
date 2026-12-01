@@ -4,20 +4,22 @@ import {
   assertWithinSourceSizeLimit,
   chunkExtractedText,
   detectSourceType,
+  estimateMediaDurationSeconds,
   extractSourceFromFile,
   extractSourceFromUrl,
   normalizeExtractedText,
 } from '../sources/transcribe';
 
 describe('source transcription & extraction helpers', () => {
-  it('enforces the 50 MB upload cap and rejects empty buffers', () => {
+  it('enforces the 10 MB upload cap and rejects empty buffers', () => {
+    expect(MAX_SOURCE_FILE_SIZE_BYTES).toBe(10 * 1024 * 1024);
     expect(() => assertWithinSourceSizeLimit(0)).toThrow(/kosong/i);
     expect(() =>
       assertWithinSourceSizeLimit(MAX_SOURCE_FILE_SIZE_BYTES),
     ).not.toThrow();
     expect(() =>
       assertWithinSourceSizeLimit(MAX_SOURCE_FILE_SIZE_BYTES + 1),
-    ).toThrow(/50 MB/);
+    ).toThrow(/10 MB/);
   });
 
   it('detects canonical SourceType across formats', () => {
@@ -170,5 +172,45 @@ describe('source transcription & extraction helpers', () => {
       fetchHtml: async () => 'Paragraf hasil fetch HTML',
     });
     expect(fallback.content).toBe('Paragraf hasil fetch HTML');
+
+    await expect(
+      extractSourceFromUrl('http://100.64.0.1/internal'),
+    ).rejects.toThrow(/tidak diizinkan/i);
+    await expect(
+      extractSourceFromUrl('http://[fd::1]/'),
+    ).rejects.toThrow(/tidak diizinkan/i);
+    await expect(
+      extractSourceFromUrl('http://metadata.google.internal/computeMetadata/v1/'),
+    ).rejects.toThrow(/tidak diizinkan/i);
+  });
+
+  it('bounds large 600 KB plain text sources cleanly under Firestore limits and reads WAV duration', async () => {
+    const bigText = 'Materi kuliah penting untuk ujian akhir. '.repeat(15_000);
+    const out = await extractSourceFromFile({
+      buffer: Buffer.from(bigText, 'utf8'),
+      mimeType: 'text/plain',
+      fileName: 'besar.txt',
+    });
+    const combinedBytes =
+      Buffer.byteLength(out.content, 'utf8') +
+      out.contentChunks.reduce((sum, c) => sum + Buffer.byteLength(c, 'utf8'), 0);
+    expect(combinedBytes).toBeLessThan(450 * 1024);
+
+    // Minimal valid RIFF/WAVE header: byteRate = 16000 B/s, data size = 320000 B => 20s
+    const wav = Buffer.alloc(44);
+    wav.write('RIFF', 0, 'ascii');
+    wav.writeUInt32LE(320036, 4);
+    wav.write('WAVE', 8, 'ascii');
+    wav.write('fmt ', 12, 'ascii');
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(8000, 24);
+    wav.writeUInt32LE(16000, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write('data', 36, 'ascii');
+    wav.writeUInt32LE(320000, 40);
+    expect(estimateMediaDurationSeconds(wav, 'audio/wav', 'test.wav')).toBe(20);
   });
 });

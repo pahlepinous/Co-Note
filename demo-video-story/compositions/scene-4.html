@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=2560, height=1440" />
+    <link rel="stylesheet" href="../shared.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+  </head>
+  <body>
+    <div id="scene-root" data-composition-id="scene-4" data-width="2560" data-height="1440">
+      <div class="split-stage">
+        <div id="f4-rail" class="story-rail">
+          <div class="step-badge" data-layout-ignore>
+            <span class="step-dot"></span>
+            <span>04 · BELAJAR BARENG</span>
+          </div>
+          <h2 class="rail-headline">Undang teman ke notebook yang sama.</h2>
+          <p class="rail-copy">
+            Semua bahan belajar dan obrolan anggota tetap terkumpul di satu ruang.
+          </p>
+          <div id="f4-quota" class="quota-cta" data-layout-ignore>
+            <span>CoNote</span>
+            <span>·</span>
+            <span>Gratis 30 poin setiap hari</span>
+          </div>
+        </div>
+
+        <div class="stage-canvas">
+          <div id="f4-card" class="app-card">
+            <div class="app-header">
+              <div class="brand-lockup-sm" data-layout-ignore>
+                <span class="brand-mark-sm">C</span>
+                <span>Kelompok Sejarah XII-A</span>
+              </div>
+              <div class="nb-pill" data-layout-ignore>3 anggota</div>
+              <div class="pts-pill" data-layout-ignore>Notebook Bersama</div>
+            </div>
+
+            <div class="group-body">
+              <div class="presence-row" data-layout-ignore>
+                <span class="member-pill"><span class="online-dot"></span>Nadia · online</span>
+                <span class="member-pill"><span class="online-dot"></span>Bagas · online</span>
+                <span class="member-pill"><span class="online-dot"></span>Kamu</span>
+              </div>
+
+              <div id="f4-m1" class="g-msg">
+                <strong>Nadia:</strong> Catatan 16 Agustus sudah aku masukkan ke sumber ya.
+              </div>
+              <div id="f4-m2" class="g-msg alt">
+                <strong>Kamu:</strong> Sip, rangkuman PDF sama audionya sudah siap di Studio.
+              </div>
+              <div id="f4-m3" class="g-msg">
+                <strong>Bagas:</strong> Mantap, aku langsung putar audionya sebelum ulangan.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      tl.fromTo('#f4-rail', { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.45, ease: 'power3.out' }, 0.05)
+        .fromTo('#f4-card', { opacity: 0, y: 24, scale: 0.98 }, { opacity: 1, y: 0, scale: 1, duration: 0.45, ease: 'power3.out' }, 0.1)
+        .fromTo('#f4-m1', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.38, ease: 'power2.out' }, 0.85)
+        .fromTo('#f4-m2', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.38, ease: 'power2.out' }, 2.15)
+        .fromTo('#f4-m3', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.38, ease: 'power2.out' }, 3.45)
+        // Local ~6.45s ("Gratis tiga puluh poin setiap hari di CoNote.")
+        .to('#f4-quota', { scale: 1.05, duration: 0.28, ease: 'power2.out' }, 6.45)
+        .to('#f4-quota', { scale: 1, duration: 0.32, ease: 'power2.inOut' }, 6.85);
+
+      window.__timelines['scene-4'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

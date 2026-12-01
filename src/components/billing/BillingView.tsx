@@ -33,6 +33,11 @@ interface PointTransactionDto {
   createdAtMs: number;
 }
 
+interface DemoBillingStatus {
+  enabled: boolean;
+  used: boolean;
+}
+
 export interface BillingViewProps {
   getIdToken: () => Promise<string>;
 }
@@ -74,14 +79,17 @@ export function BillingView({ getIdToken }: BillingViewProps) {
   const tableCaptionId = useId();
   const [balance, setBalance] = useState<PointBalanceSnapshot | null>(null);
   const [transactions, setTransactions] = useState<PointTransactionDto[]>([]);
+  const [demoBilling, setDemoBilling] = useState<DemoBillingStatus | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [purchasingId, setPurchasingId] = useState<PointPackageId | null>(null);
+  const [confirmingPackageId, setConfirmingPackageId] = useState<PointPackageId | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const loadPoints = useCallback(
     async (signal?: AbortSignal) => {
-      setError(null);
+      setLoadError(null);
       try {
         const token = await getIdToken();
         const res = await fetch('/api/points', {
@@ -92,6 +100,7 @@ export function BillingView({ getIdToken }: BillingViewProps) {
         const data = (await res.json()) as {
           balance?: PointBalanceSnapshot;
           transactions?: PointTransactionDto[];
+          demoBilling?: DemoBillingStatus;
           error?: string;
         };
         if (!res.ok || !data.balance) {
@@ -99,9 +108,15 @@ export function BillingView({ getIdToken }: BillingViewProps) {
         }
         setBalance(data.balance);
         setTransactions(Array.isArray(data.transactions) ? data.transactions : []);
+        if (data.demoBilling && typeof data.demoBilling.enabled === 'boolean') {
+          setDemoBilling({
+            enabled: data.demoBilling.enabled,
+            used: Boolean(data.demoBilling.used),
+          });
+        }
       } catch (err) {
         if ((err as { name?: string })?.name !== 'AbortError') {
-          setError(
+          setLoadError(
             err instanceof Error ? err.message : 'Gagal memuat data saldo poin.',
           );
         }
@@ -120,7 +135,7 @@ export function BillingView({ getIdToken }: BillingViewProps) {
 
   async function handlePurchase(packageId: PointPackageId) {
     setPurchasingId(packageId);
-    setError(null);
+    setActionError(null);
     setNotice(null);
 
     try {
@@ -138,21 +153,53 @@ export function BillingView({ getIdToken }: BillingViewProps) {
         ok?: boolean;
         balance?: PointBalanceSnapshot;
         error?: string;
+        code?: string;
       };
       if (!res.ok || !data.balance) {
+        if (data.code === 'DEMO_BILLING_DISABLED') {
+          setDemoBilling((prev) => ({ enabled: false, used: Boolean(prev?.used) }));
+        } else if (data.code === 'DEMO_PURCHASE_LIMIT') {
+          setDemoBilling({ enabled: true, used: true });
+        }
         throw new Error(data.error ?? 'Simulasi pembelian paket gagal.');
       }
 
       setBalance(data.balance);
+      setDemoBilling({ enabled: true, used: true });
+      setConfirmingPackageId(null);
       const pkg = POINT_PACKAGES[packageId];
+      setTransactions((prev) => [
+        {
+          id: `demo-${Date.now()}`,
+          uid: '',
+          type: pkg.kind === 'subscription' ? 'subscription' : 'topup',
+          amount:
+            pkg.kind === 'subscription'
+              ? (pkg.dailyQuotaAfter ?? PRO_DAILY_POINTS)
+              : pkg.bonusPointsAdded,
+          bucket: pkg.kind === 'subscription' ? 'daily' : 'bonus',
+          description:
+            pkg.kind === 'subscription'
+              ? `Aktivasi CoNote Pro (${pkg.durationDays ?? 30} hari)`
+              : `Top-up ${pkg.label}`,
+          createdAtMs: Date.now(),
+        },
+        ...prev,
+      ]);
       setNotice(
-        `Simulasi demo berhasil: ${pkg.label} telah diaktifkan tanpa payment gateway.`,
+        `Aktivasi demo berhasil: ${pkg.label} telah ditambahkan ke akun Anda.`,
       );
-      window.dispatchEvent(new Event('conote:points-updated'));
-      await loadPoints();
+      window.dispatchEvent(
+        new CustomEvent('conote:points-updated', {
+          detail: {
+            totalPoints: data.balance.totalPoints,
+            tier: data.balance.subscriptionTier,
+          },
+        }),
+      );
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Simulasi pembelian paket gagal.',
+      setActionError(
+        err instanceof Error ? err.message : 'Aktivasi paket demo gagal.',
       );
     } finally {
       setPurchasingId(null);
@@ -161,6 +208,9 @@ export function BillingView({ getIdToken }: BillingViewProps) {
 
   const dailyQuota =
     balance?.subscriptionTier === 'pro' ? PRO_DAILY_POINTS : FREE_DAILY_POINTS;
+  const demoDisabled = demoBilling !== null && !demoBilling.enabled;
+  const demoUsed = demoBilling !== null && demoBilling.used;
+  const purchaseLocked = demoDisabled || demoUsed;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -177,7 +227,11 @@ export function BillingView({ getIdToken }: BillingViewProps) {
           style={{ ['--badge-color' as string]: 'var(--link)' }}
           className="badge-tinted inline-flex items-center gap-1.5 rounded-full border border-link/20 px-3 py-1 text-xs font-semibold"
         >
-          Mode Simulasi Demo — aktif instan tanpa payment gateway
+          {demoDisabled
+            ? 'Pratinjau Paket — Checkout Demo Nonaktif'
+            : demoUsed
+              ? 'Pratinjau Paket — Kuota Demo Terpakai'
+              : 'Pratinjau Paket — Checkout Demo Expo'}
         </span>
       </div>
 
@@ -191,33 +245,46 @@ export function BillingView({ getIdToken }: BillingViewProps) {
         </div>
       )}
 
-      {error && (
+      {loadError && (
         <div
           role="alert"
           className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-error/30 bg-error/10 px-4 py-3 text-sm font-medium text-error"
         >
-          <span>{error}</span>
+          <span>{loadError}</span>
           <button
             type="button"
             onClick={() => {
               setLoading(true);
               void loadPoints();
             }}
-            className="pressable rounded-lg border border-error/30 bg-card px-3 py-1.5 text-xs font-semibold text-error hover:bg-error/5"
+            className="pressable inline-flex min-h-11 items-center rounded-lg border border-error/30 bg-card px-3.5 py-2 text-xs font-semibold text-error hover:bg-error/5"
           >
             Coba Lagi
           </button>
         </div>
       )}
 
+      {actionError && (
+        <div
+          role="alert"
+          className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-error/30 bg-error/10 px-4 py-3 text-sm font-medium text-error"
+        >
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="pressable inline-flex min-h-11 items-center rounded-lg border border-error/30 bg-card px-3.5 py-2 text-xs font-semibold text-error hover:bg-error/5"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
+
       <section aria-label="Ringkasan saldo poin" className="mt-6">
         {loading ? (
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid divide-y md:grid-cols-3 md:divide-y-0 md:divide-x divide-border/70 rounded-2xl bg-card">
             {[1, 2, 3].map((item) => (
-              <div
-                key={item}
-                className="h-32 rounded-2xl border border-border bg-card p-5"
-              >
+              <div key={item} className="h-32 p-5">
                 <div className="h-3.5 w-28 rounded bg-muted animate-pulse" />
                 <div className="mt-3 h-7 w-24 rounded bg-muted animate-pulse" />
                 <div className="mt-3 h-3 w-40 rounded bg-muted animate-pulse" />
@@ -225,8 +292,8 @@ export function BillingView({ getIdToken }: BillingViewProps) {
             ))}
           </div>
         ) : balance ? (
-          <div className="grid gap-4 md:grid-cols-3">
-            <article className="rounded-2xl border border-border bg-card p-5">
+          <div className="grid divide-y md:grid-cols-3 md:divide-y-0 md:divide-x divide-border/70 rounded-2xl bg-card">
+            <article className="p-5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Total Poin Aktif
@@ -238,7 +305,7 @@ export function BillingView({ getIdToken }: BillingViewProps) {
                         ? 'var(--primary)'
                         : 'var(--success)',
                   }}
-                  className="badge-tinted rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase"
+                  className="badge-tinted rounded-full px-2.5 py-0.5 text-xs font-bold uppercase"
                 >
                   {balance.subscriptionTier === 'pro' ? 'Paket Pro' : 'Gratis'}
                 </span>
@@ -251,7 +318,7 @@ export function BillingView({ getIdToken }: BillingViewProps) {
               </p>
             </article>
 
-            <article className="rounded-2xl border border-border bg-card p-5">
+            <article className="p-5">
               <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Kuota Harian
               </span>
@@ -267,7 +334,7 @@ export function BillingView({ getIdToken }: BillingViewProps) {
               </p>
             </article>
 
-            <article className="rounded-2xl border border-border bg-card p-5">
+            <article className="p-5">
               <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Poin Bonus Permanen
               </span>
@@ -290,7 +357,11 @@ export function BillingView({ getIdToken }: BillingViewProps) {
           Tambah Poin atau Upgrade ke Pro
         </h2>
         <p className="mt-1 text-xs text-muted-foreground">
-          Klik tombol simulasi di bawah untuk langsung menguji penambahan kuota Pro atau saldo poin bonus.
+          {demoDisabled
+            ? 'Aktivasi checkout demo sedang dinonaktifkan pada environment ini.'
+            : demoUsed
+              ? 'Kuota aktivasi checkout demo Expo (1× per akun) telah digunakan.'
+              : 'Pilih paket untuk mencoba pengalaman upgrade CoNote Pro atau penambahan poin bonus selama demo Expo (maks. 1× per akun).'}
         </p>
 
         <div className="mt-4 grid gap-4 md:grid-cols-3">
@@ -298,12 +369,15 @@ export function BillingView({ getIdToken }: BillingViewProps) {
             const pkg = POINT_PACKAGES[packageId];
             const isPro = pkg.kind === 'subscription';
             const isBusy = purchasingId === packageId;
+            const isConfirming = confirmingPackageId === packageId;
 
             return (
               <article
                 key={pkg.id}
-                className={`card-interactive flex flex-col justify-between rounded-2xl border bg-card p-5 ${
-                  isPro ? 'border-primary shadow-xs' : 'border-border'
+                className={`flex flex-col justify-between rounded-2xl bg-card p-5 ${
+                  purchaseLocked ? 'border border-transparent' : 'surface-reveal card-interactive'
+                } ${
+                  isPro ? '!border-primary/50 shadow-xs' : ''
                 }`}
               >
                 <div>
@@ -312,7 +386,7 @@ export function BillingView({ getIdToken }: BillingViewProps) {
                       {isPro ? 'Langganan Bulanan' : 'Top-Up Bonus'}
                     </span>
                     {isPro && (
-                      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
                         Kuota 5x
                       </span>
                     )}
@@ -349,22 +423,52 @@ export function BillingView({ getIdToken }: BillingViewProps) {
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => void handlePurchase(pkg.id)}
-                  disabled={purchasingId !== null || loading}
-                  className={`pressable mt-5 inline-flex min-h-10 items-center justify-center rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-60 ${
-                    isPro
-                      ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                      : 'border border-border bg-background text-foreground hover:bg-muted'
-                  }`}
-                >
-                  {isBusy
-                    ? 'Memproses simulasi...'
-                    : isPro
-                      ? 'Simulasi Aktifkan Pro'
-                      : `Simulasi Beli ${pkg.label}`}
-                </button>
+                {isConfirming ? (
+                  <div className="mt-5 space-y-2 rounded-xl border border-primary/25 bg-primary/5 p-3">
+                    <p className="text-xs font-semibold text-foreground">
+                      Konfirmasi aktivasi {pkg.label}? (1× kuota demo)
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handlePurchase(pkg.id)}
+                        disabled={purchasingId !== null}
+                        className="pressable inline-flex min-h-11 flex-1 items-center justify-center rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
+                      >
+                        {isBusy ? 'Memproses...' : 'Ya, Aktifkan'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingPackageId(null)}
+                        disabled={purchasingId !== null}
+                        className="pressable inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-60"
+                      >
+                        Batal
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingPackageId(pkg.id)}
+                    disabled={purchasingId !== null || loading || purchaseLocked}
+                    className={`pressable mt-5 inline-flex min-h-11 items-center justify-center rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-60 ${
+                      isPro
+                        ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+                        : 'border border-border bg-background text-foreground hover:bg-muted'
+                    }`}
+                  >
+                    {isBusy
+                      ? 'Memproses aktivasi...'
+                      : demoDisabled
+                        ? 'Demo Dinonaktifkan'
+                        : demoUsed
+                          ? 'Sudah Diaktifkan (1×)'
+                          : isPro
+                            ? 'Aktifkan CoNote Pro (Demo)'
+                            : `Pilih ${pkg.label} (Demo)`}
+                  </button>
+                )}
               </article>
             );
           })}
@@ -414,7 +518,7 @@ export function BillingView({ getIdToken }: BillingViewProps) {
               ) : transactions.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-5 py-8 text-center text-sm text-muted-foreground">
-                    Belum ada transaksi poin tercatat. Coba aktifkan paket simulasi atau mulai bertanya di notebook.
+                    Belum ada transaksi poin tercatat. Mulai bertanya di notebook atau aktifkan pratinjau paket demo.
                   </td>
                 </tr>
               ) : (

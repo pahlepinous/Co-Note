@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="id" data-resolution="landscape-1440p">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=2560, height=1440" />
+    <title>CoNote Motion Demo 60fps</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./shared.css" />
+    <style>
+      #root {
+        position: relative;
+        width: 2560px;
+        height: 1440px;
+        overflow: hidden;
+        background:
+          radial-gradient(1500px 850px at 50% -10%, rgba(29, 78, 216, 0.08), transparent 70%),
+          var(--bg);
+      }
+      .paper-grid {
+        position: absolute;
+        inset: 0;
+        background-image:
+          linear-gradient(to right, rgba(226, 232, 240, 0.45) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(226, 232, 240, 0.45) 1px, transparent 1px);
+        background-size: 80px 80px;
+        opacity: 0.5;
+        pointer-events: none;
+      }
+      .clip {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-no-timeline
+      data-start="0"
+      data-duration="20.0"
+      data-fps="60"
+      data-width="2560"
+      data-height="1440"
+    >
+      <div class="paper-grid"></div>
+
+      <audio
+        id="bgm-audio"
+        class="clip"
+        src="./assets/bgm-motion.wav"
+        data-start="0"
+        data-duration="20.0"
+        data-volume="0.92"
+      ></audio>
+
+      <div id="host-motion-1" class="clip" data-composition-id="scene-1" data-composition-src="./compositions/scene-1.html" data-start="0" data-duration="4.0"></div>
+      <div id="host-motion-2" class="clip" data-composition-id="scene-2" data-composition-src="./compositions/scene-2.html" data-start="4.0" data-duration="5.5"></div>
+      <div id="host-motion-3" class="clip" data-composition-id="scene-3" data-composition-src="./compositions/scene-3.html" data-start="9.5" data-duration="6.0"></div>
+      <div id="host-motion-4" class="clip" data-composition-id="scene-4" data-composition-src="./compositions/scene-4.html" data-start="15.5" data-duration="4.5"></div>
+    </div>
+  </body>
+</html>

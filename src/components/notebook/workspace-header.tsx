@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { getInitials } from '@/lib/text';
 import type { Notebook, NotebookMember } from '@/types';
 
 export interface WorkspaceHeaderProps {
@@ -15,13 +16,6 @@ export interface WorkspaceHeaderProps {
   onError: (message: string | null) => void;
 }
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'U';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
 export function WorkspaceHeader({
   notebook,
   members,
@@ -32,6 +26,8 @@ export function WorkspaceHeader({
   onLeave,
   onError,
 }: WorkspaceHeaderProps) {
+  const editTriggerRef = useRef<HTMLButtonElement>(null);
+  const confirmTriggerRef = useRef<HTMLButtonElement>(null);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState('');
   const [savingTitle, setSavingTitle] = useState(false);
@@ -39,6 +35,16 @@ export function WorkspaceHeader({
     null,
   );
   const [mutating, setMutating] = useState(false);
+
+  function cancelEditTitle() {
+    setEditingTitle(false);
+    requestAnimationFrame(() => editTriggerRef.current?.focus());
+  }
+
+  function cancelConfirmedAction() {
+    setConfirmAction(null);
+    requestAnimationFrame(() => confirmTriggerRef.current?.focus());
+  }
 
   async function handleSaveTitle(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -79,10 +85,19 @@ export function WorkspaceHeader({
   }
 
   return (
-    <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-900/8 bg-white px-4 py-2.5">
+    <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2.5">
       <div className="flex min-w-0 items-center gap-3">
         {editingTitle ? (
-          <form onSubmit={handleSaveTitle} className="flex items-center gap-2">
+          <form
+            onSubmit={handleSaveTitle}
+            onKeyDown={(e: KeyboardEvent<HTMLFormElement>) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                cancelEditTitle();
+              }
+            }}
+            className="flex items-center gap-2"
+          >
             <input
               type="text"
               value={titleInput}
@@ -90,36 +105,37 @@ export function WorkspaceHeader({
               autoFocus
               maxLength={100}
               aria-label="Judul notebook"
-              className="w-56 rounded-lg border border-indigo-400 px-2.5 py-1 text-sm font-semibold text-slate-900 outline-none"
+              className="w-56 min-h-11 rounded-lg border border-primary px-2.5 py-1.5 text-sm font-semibold text-foreground outline-none"
             />
             <button
               type="submit"
               disabled={savingTitle}
-              className="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-indigo-700 active:scale-[0.97] disabled:opacity-60"
+              className="pressable inline-flex min-h-11 items-center rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
             >
               {savingTitle ? '...' : 'Simpan'}
             </button>
             <button
               type="button"
-              onClick={() => setEditingTitle(false)}
-              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-50 active:scale-[0.97]"
+              onClick={cancelEditTitle}
+              className="pressable inline-flex min-h-11 items-center rounded-lg border border-border px-3 py-1.5 text-xs font-semibold text-muted-foreground hover:bg-muted"
             >
               Batal
             </button>
           </form>
         ) : (
           <div className="flex min-w-0 items-center gap-2">
-            <h1 className="truncate text-base font-bold text-slate-900">
+            <h1 className="truncate text-base font-bold text-foreground">
               {notebook.title}
             </h1>
             {isOwner && (
               <button
+                ref={editTriggerRef}
                 type="button"
                 onClick={() => {
                   setTitleInput(notebook.title);
                   setEditingTitle(true);
                 }}
-                className="shrink-0 rounded-md px-2 py-0.5 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 active:scale-[0.97]"
+                className="pressable inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-2.5 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
               >
                 Ubah
               </button>
@@ -134,7 +150,7 @@ export function WorkspaceHeader({
             <div
               key={member.uid}
               title={`${member.displayName} (${member.role === 'owner' ? 'Pemilik' : 'Kolaborator'})`}
-              className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[11px] font-bold text-indigo-700 ring-2 ring-white"
+              className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-bold text-primary ring-2 ring-card"
             >
               <span>{getInitials(member.displayName)}</span>
               <span className="absolute -bottom-0.5 -right-0.5">
@@ -143,7 +159,7 @@ export function WorkspaceHeader({
             </div>
           ))}
           {members.length > 5 && (
-            <span className="text-xs font-medium text-slate-500 tabular-nums">
+            <span className="text-xs font-medium text-muted-foreground tabular-nums">
               +{members.length - 5}
             </span>
           )}
@@ -153,47 +169,58 @@ export function WorkspaceHeader({
           <button
             type="button"
             onClick={onOpenInvite}
-            className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition-[transform,background-color] duration-[160ms] hover:bg-indigo-700 active:scale-[0.97]"
+            className="pressable inline-flex min-h-11 items-center rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
           >
             + Undang
           </button>
         )}
 
         {confirmAction ? (
-          <div className="flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1">
-            <span className="text-xs font-medium text-red-700">
+          <div
+            onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                cancelConfirmedAction();
+              }
+            }}
+            className="flex items-center gap-1.5 rounded-lg border border-error/30 bg-error/10 px-2.5 py-1"
+          >
+            <span className="text-xs font-medium text-error">
               {confirmAction === 'delete' ? 'Hapus permanen?' : 'Keluar?'}
             </span>
             <button
               type="button"
               disabled={mutating}
               onClick={handleConfirmedAction}
-              className="rounded-md bg-red-600 px-2 py-0.5 text-xs font-semibold text-white hover:bg-red-700 active:scale-[0.97] disabled:opacity-60"
+              className="pressable inline-flex min-h-11 min-w-11 items-center justify-center rounded-md bg-error px-3 py-1.5 text-xs font-semibold text-white hover:bg-error/90 disabled:opacity-60"
             >
               {mutating ? '...' : 'Ya'}
             </button>
             <button
               type="button"
+              autoFocus
               disabled={mutating}
-              onClick={() => setConfirmAction(null)}
-              className="rounded-md bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 active:scale-[0.97]"
+              onClick={cancelConfirmedAction}
+              className="pressable inline-flex min-h-11 min-w-11 items-center justify-center rounded-md bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
             >
               Batal
             </button>
           </div>
         ) : isOwner ? (
           <button
+            ref={confirmTriggerRef}
             type="button"
             onClick={() => setConfirmAction('delete')}
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-50 active:scale-[0.97]"
+            className="pressable inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-error hover:bg-error/10"
           >
             Hapus Notebook
           </button>
         ) : (
           <button
+            ref={confirmTriggerRef}
             type="button"
             onClick={() => setConfirmAction('leave')}
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 active:scale-[0.97]"
+            className="pressable inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-3 py-2 text-xs font-semibold text-foreground hover:bg-muted"
           >
             Keluar
           </button>

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <link rel="stylesheet" href="../shared.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+  </head>
+  <body>
+    <div id="scene-root" data-composition-id="scene-4" data-width="1920" data-height="1080">
+      <div class="scene-container">
+        <div id="s4-head" class="scene-header-compact">
+          <h2 class="headline-sm">Dipakai sendiri atau bareng teman belajar.</h2>
+          <p class="subhead-sm">Satu ruang bersama untuk sumber, catatan, dan rangkuman ujian.</p>
+        </div>
+
+        <div class="closing-layout">
+          <div id="s4-chat" class="group-chat-card">
+            <div class="col-label" data-layout-ignore><span>Chat Anggota · Kelompok Belajar</span></div>
+            <div id="s4-m1" class="msg-row">
+              <span class="msg-name" data-layout-ignore>Nadia</span>
+              <div class="msg-pill">Bab 4 sudah aku masukkan ya.</div>
+            </div>
+            <div id="s4-m2" class="msg-row self">
+              <span class="msg-name" data-layout-ignore>Kamu</span>
+              <div class="msg-pill">Oke, PDF rangkumannya sudah jadi di Studio.</div>
+            </div>
+            <div id="s4-m3" class="msg-row">
+              <span class="msg-name" data-layout-ignore>Raka</span>
+              <div class="msg-pill">Sip, aku dengarkan audionya sebelum kuis.</div>
+            </div>
+          </div>
+
+          <div id="s4-brand" class="brand-closing">
+            <div class="brand-lockup">
+              <div class="logo-lg">C</div>
+              <div class="logo-word">CoNote</div>
+            </div>
+            <p class="closing-copy">
+              Mulai dari catatan yang kamu punya, lalu simpan jadi audio atau PDF.
+            </p>
+            <div id="s4-pill" class="closing-pill" data-layout-ignore>Gratis 30 poin setiap hari</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#s4-head', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: 'power3.out' }, 0.1)
+        .fromTo('#s4-chat', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.45, ease: 'power3.out' }, 0.3)
+        .fromTo('#s4-m1', { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }, 0.5)
+        .fromTo('#s4-m2', { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }, 1.9)
+        .fromTo('#s4-m3', { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }, 3.3)
+        .fromTo('#s4-brand', { opacity: 0, y: 24, scale: 0.98 }, { opacity: 1, y: 0, scale: 1, duration: 0.5, ease: 'power3.out' }, 0.9)
+        .to('#s4-pill', { scale: 1.04, duration: 0.3, ease: 'power2.out' }, 5.0)
+        .to('#s4-pill', { scale: 1, duration: 0.3, ease: 'power2.inOut' }, 5.35);
+      window.__timelines['scene-4'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

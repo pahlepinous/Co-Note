@@ -5,6 +5,8 @@ export const PRO_DAILY_POINTS = 150;
 export const MAX_FREE_AUDIO_VIDEO_SECONDS = 3000;
 export const TRANSCRIPTION_OVER_LIMIT_COST = 1;
 export const PRO_SUBSCRIPTION_DAYS = 30;
+export const STUDIO_SUMMARY_COST = 1;
+export const STUDIO_AUDIO_COST = 3;
 
 export interface PointPackage {
   id: PointPackageId;

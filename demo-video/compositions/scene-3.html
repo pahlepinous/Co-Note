@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <link rel="stylesheet" href="../shared.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+  </head>
+  <body>
+    <div id="scene-root" data-composition-id="scene-3" data-width="1920" data-height="1080">
+      <div class="scene-container">
+        <div id="s3-head" class="scene-header-compact">
+          <h2 class="headline-sm">Dengar lewat audio diskusi, atau simpan jadi PDF.</h2>
+          <p class="subhead-sm">Dibuat langsung di Studio dari sumber yang sedang kamu centang.</p>
+        </div>
+
+        <div class="studio-showcase">
+          <div id="s3-audio-card" class="studio-card">
+            <div class="studio-card-head">
+              <span class="studio-tag" data-layout-ignore>Ringkasan Audio</span>
+              <span class="cost-pill" data-layout-ignore>3 poin · Raka &amp; Dina</span>
+            </div>
+
+            <div class="player-box">
+              <div class="play-circle">
+                <svg width="26" height="26" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                  <rect x="5" y="4" width="3.5" height="12" rx="1" />
+                  <rect x="11.5" y="4" width="3.5" height="12" rx="1" />
+                </svg>
+              </div>
+              <div class="wave-row">
+                <div class="bars">
+                  <div class="bar lit" id="wb-1"></div>
+                  <div class="bar lit" id="wb-2"></div>
+                  <div class="bar lit" id="wb-3"></div>
+                  <div class="bar lit" id="wb-4"></div>
+                  <div class="bar lit" id="wb-5"></div>
+                  <div class="bar lit" id="wb-6"></div>
+                  <div class="bar" id="wb-7"></div>
+                  <div class="bar" id="wb-8"></div>
+                  <div class="bar" id="wb-9"></div>
+                  <div class="bar" id="wb-10"></div>
+                  <div class="bar" id="wb-11"></div>
+                  <div class="bar" id="wb-12"></div>
+                </div>
+                <div class="time-row" data-layout-ignore>
+                  <span>0:14</span>
+                  <span>1.25× · 0:37</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="transcript-list">
+              <div id="s3-turn-1" class="turn-item active">
+                <strong>Raka:</strong> Jadi bedanya di tempat prosesnya ya?
+              </div>
+              <div id="s3-turn-2" class="turn-item">
+                <strong>Dina:</strong> Betul, tilakoid pakai cahaya, stroma olah CO2.
+              </div>
+            </div>
+
+            <div id="s3-ask-btn" class="ask-btn" data-layout-ignore>Tanya Bagian Ini ke AI</div>
+          </div>
+
+          <div id="s3-pdf-card" class="studio-card">
+            <div class="studio-card-head">
+              <span class="studio-tag" data-layout-ignore>Rangkuman Terstruktur</span>
+              <span class="cost-pill" data-layout-ignore>1 poin</span>
+            </div>
+
+            <div class="pdf-actions">
+              <div id="s3-pdf-btn" class="btn-pdf" data-layout-ignore>Unduh PDF</div>
+              <div class="btn-md" data-layout-ignore>Salin MD</div>
+            </div>
+
+            <div class="summary-sec">
+              <h4 data-layout-ignore>Gambaran Umum</h4>
+              <p>Fotosintesis berjalan di tilakoid dan stroma untuk menghasilkan glukosa [1].</p>
+            </div>
+
+            <div class="summary-sec">
+              <h4 data-layout-ignore>Poin Penting</h4>
+              <ul>
+                <li>Reaksi terang menghasilkan ATP &amp; O2 [1].</li>
+                <li>Reaksi gelap memfiksasi CO2 di stroma [2].</li>
+              </ul>
+            </div>
+
+            <div id="s3-pdf-toast" class="pdf-toast" data-layout-ignore>
+              <span>rangkuman-fotosintesis.pdf selesai diunduh</span>
+              <span>Siap dibaca</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo('#s3-head', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.45, ease: 'power3.out' }, 0.1)
+        .fromTo('#s3-audio-card', { opacity: 0, x: -28 }, { opacity: 1, x: 0, duration: 0.55, ease: 'power3.out' }, 0.35)
+        .fromTo('#s3-pdf-card', { opacity: 0, x: 28 }, { opacity: 1, x: 0, duration: 0.55, ease: 'power3.out' }, 2.6)
+        .to('#s3-turn-1', { opacity: 0.72, duration: 0.3 }, 2.4)
+        .fromTo('#s3-turn-2', { opacity: 0.65, y: 8 }, { opacity: 1, y: 0, duration: 0.4 }, 2.5)
+        .to('#s3-pdf-btn', { scale: 0.96, duration: 0.14, ease: 'power2.in' }, 5.0)
+        .to('#s3-pdf-btn', { scale: 1, duration: 0.2, ease: 'power2.out' }, 5.15)
+        .fromTo('#s3-pdf-toast', { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power3.out' }, 5.35)
+        .to('#s3-ask-btn', { scale: 1.03, duration: 0.3, ease: 'power2.out' }, 6.7)
+        .to('#s3-ask-btn', { scale: 1, duration: 0.3, ease: 'power2.inOut' }, 7.05);
+
+      const heights = [0.45, 0.85, 0.6, 1.0, 0.7, 0.9, 0.55, 0.8, 0.45, 0.9, 0.65, 0.5];
+      for (let i = 0; i < 12; i++) {
+        const selector = '#wb-' + (i + 1);
+        tl.fromTo(selector, { scaleY: 0.35 }, { scaleY: heights[i], duration: 0.35, ease: 'sine.inOut' }, 0.6 + i * 0.08)
+          .to(selector, { scaleY: 0.3 + ((i % 3) * 0.15), duration: 0.45, ease: 'sine.inOut' }, 2.0 + i * 0.08)
+          .to(selector, { scaleY: 0.95 - ((i % 4) * 0.14), duration: 0.45, ease: 'sine.inOut' }, 3.8 + i * 0.08)
+          .to(selector, { scaleY: heights[(i + 5) % 12], duration: 0.45, ease: 'sine.inOut' }, 6.2 + i * 0.08);
+      }
+      window.__timelines['scene-3'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

@@ -5,25 +5,17 @@ import { doc, getDoc } from 'firebase/firestore';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useAuth } from '@/hooks/use-auth';
 import { db } from '@/lib/firebase/config';
-import { updateUserProfile, uploadAvatar } from '@/lib/firebase/storage';
+import { getInitials } from '@/lib/text';
+import {
+  ALLOWED_AVATAR_MIME_TYPES,
+  MAX_AVATAR_BYTES,
+  updateUserProfile,
+  uploadAvatar,
+} from '@/lib/firebase/storage';
 import type { UserProfile } from '@/types';
 
 const MAX_DISPLAY_NAME_LENGTH = 80;
 const MAX_BIO_LENGTH = 300;
-const ALLOWED_MIME_TYPES = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-]);
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'U';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
 
 export default function ProfilePage() {
   const { user } = useAuth();
@@ -42,9 +34,11 @@ export default function ProfilePage() {
 
   const previewUrlRef = useRef<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     return () => {
+      uploadAbortRef.current?.abort();
       if (previewUrlRef.current) {
         URL.revokeObjectURL(previewUrlRef.current);
       }
@@ -97,13 +91,13 @@ export default function ProfilePage() {
     setFormError(null);
     setSuccessMessage(null);
 
-    if (!ALLOWED_MIME_TYPES.has(file.type)) {
+    if (!ALLOWED_AVATAR_MIME_TYPES.has(file.type)) {
       setFormError('Format gambar harus JPG, PNG, WebP, atau GIF.');
       event.target.value = '';
       return;
     }
 
-    if (file.size > MAX_FILE_SIZE_BYTES) {
+    if (file.size > MAX_AVATAR_BYTES) {
       setFormError('Ukuran gambar maksimal 5 MB.');
       event.target.value = '';
       return;
@@ -145,10 +139,17 @@ export default function ProfilePage() {
     }
 
     setSaving(true);
+    uploadAbortRef.current?.abort();
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
     try {
       let uploadedAvatarUrl: string | undefined;
       if (selectedFile) {
-        uploadedAvatarUrl = await uploadAvatar(user.uid, selectedFile);
+        const idToken = await user.getIdToken();
+        uploadedAvatarUrl = await uploadAvatar(user.uid, selectedFile, {
+          idToken,
+          signal: controller.signal,
+        });
       }
 
       await updateUserProfile(user.uid, {
@@ -173,10 +174,16 @@ export default function ProfilePage() {
       setBio(trimmedBio);
       setSuccessMessage('Profil berhasil diperbarui.');
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
       const message =
         err instanceof Error ? err.message : 'Gagal menyimpan perubahan profil.';
       setFormError(message);
     } finally {
+      if (uploadAbortRef.current === controller) {
+        uploadAbortRef.current = null;
+      }
       setSaving(false);
     }
   }
@@ -234,7 +241,7 @@ export default function ProfilePage() {
                     className="h-20 w-20 rounded-full border border-slate-200 object-cover"
                   />
                 ) : (
-                  <div className="flex h-20 w-20 items-center justify-center rounded-full bg-indigo-100 text-xl font-bold text-indigo-700">
+                  <div className="flex h-20 w-20 items-center justify-center rounded-full bg-primary/10 text-xl font-bold text-primary">
                     {initials}
                   </div>
                 )}
@@ -245,22 +252,24 @@ export default function ProfilePage() {
               </div>
 
               <div className="min-w-0 flex-1 space-y-2">
-                <label
-                  htmlFor="avatar-upload"
-                  className="inline-flex cursor-pointer items-center rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-[transform,background-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-slate-50 active:scale-[0.97]"
-                >
-                  Ubah Foto Profil
-                </label>
-                <input
-                  ref={fileInputRef}
-                  id="avatar-upload"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif"
-                  onChange={handleFileChange}
-                  disabled={saving}
-                  className="sr-only"
-                />
-                <p className="text-xs text-slate-500">
+                <div className="relative inline-flex">
+                  <input
+                    ref={fileInputRef}
+                    id="avatar-upload"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    onChange={handleFileChange}
+                    disabled={saving}
+                    className="sr-only peer"
+                  />
+                  <label
+                    htmlFor="avatar-upload"
+                    className="pressable inline-flex min-h-11 cursor-pointer items-center rounded-lg border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-muted peer-focus-visible:outline-2 peer-focus-visible:outline-primary peer-focus-visible:outline-offset-2"
+                  >
+                    Ubah Foto Profil
+                  </label>
+                </div>
+                <p className="text-xs text-muted-foreground">
                   JPG, PNG, WebP, atau GIF. Maksimal 5 MB.
                 </p>
               </div>
@@ -270,11 +279,11 @@ export default function ProfilePage() {
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="display-name"
-                  className="text-sm font-medium text-slate-700"
+                  className="text-sm font-medium text-foreground"
                 >
                   Nama Tampilan
                 </label>
-                <span className="text-xs text-slate-400 tabular-nums">
+                <span className="text-xs text-muted-foreground font-mono tabular-nums">
                   {displayName.length}/{MAX_DISPLAY_NAME_LENGTH}
                 </span>
               </div>
@@ -291,16 +300,16 @@ export default function ProfilePage() {
                 required
                 disabled={saving}
                 placeholder="Nama Anda"
-                className="w-full rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-50"
+                className="min-h-11 w-full rounded-lg border border-border bg-card px-3.5 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-muted"
               />
             </div>
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor="bio" className="text-sm font-medium text-slate-700">
+                <label htmlFor="bio" className="text-sm font-medium text-foreground">
                   Bio
                 </label>
-                <span className="text-xs text-slate-400 tabular-nums">
+                <span className="text-xs text-muted-foreground font-mono tabular-nums">
                   {bio.length}/{MAX_BIO_LENGTH}
                 </span>
               </div>
@@ -316,14 +325,14 @@ export default function ProfilePage() {
                 maxLength={MAX_BIO_LENGTH}
                 disabled={saving}
                 placeholder="Ceritakan sedikit tentang apa yang sedang Anda pelajari..."
-                className="w-full resize-none rounded-lg border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:bg-slate-50"
+                className="w-full resize-none rounded-lg border border-border bg-card px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:bg-muted"
               />
             </div>
 
             {formError ? (
               <div
                 role="alert"
-                className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                className="rounded-xl border border-error/30 bg-error/10 px-4 py-3 text-sm font-medium text-error"
               >
                 {formError}
               </div>
@@ -332,7 +341,7 @@ export default function ProfilePage() {
             {successMessage ? (
               <div
                 role="status"
-                className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+                className="rounded-xl border border-success/30 bg-success/10 px-4 py-3 text-sm font-medium text-success"
               >
                 {successMessage}
               </div>
@@ -342,7 +351,7 @@ export default function ProfilePage() {
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition-[transform,background-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-indigo-700 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60"
+                className="pressable inline-flex min-h-11 items-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
               </button>

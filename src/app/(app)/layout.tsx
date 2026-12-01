@@ -38,6 +38,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
 
   const [signingOut, setSigningOut] = useState(false);
   const [isWide, setIsWide] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [pointsState, setPointsState] = useState<PointsHeaderState>({
     totalPoints: null,
     tier: null,
@@ -97,7 +98,16 @@ export default function AppLayout({ children }: AppLayoutProps) {
     const controller = new AbortController();
     void fetchPoints(controller.signal);
 
-    const handlePointsUpdated = () => {
+    const handlePointsUpdated = (event: Event) => {
+      const custom = event as CustomEvent<{ totalPoints?: number; tier?: SubscriptionTier }>;
+      if (custom.detail && typeof custom.detail.totalPoints === 'number') {
+        setPointsState({
+          totalPoints: custom.detail.totalPoints,
+          tier: custom.detail.tier ?? null,
+          loading: false,
+        });
+        return;
+      }
       void fetchPoints();
     };
     window.addEventListener('conote:points-updated', handlePointsUpdated);
@@ -106,7 +116,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
       controller.abort();
       window.removeEventListener('conote:points-updated', handlePointsUpdated);
     };
-  }, [user?.uid, pathname, fetchPoints]);
+  }, [user?.uid, fetchPoints]);
 
   useEffect(() => {
     const header = headerRef.current;
@@ -143,15 +153,30 @@ export default function AppLayout({ children }: AppLayoutProps) {
     };
 
     measureLayout();
-    if (typeof ResizeObserver === 'undefined') return;
+    const handlePopoverToggle = (event: Event) => {
+      const nextState = (event as ToggleEvent).newState === 'open';
+      setMenuOpen(nextState);
+    };
+    list.addEventListener('toggle', handlePopoverToggle);
 
+    if (typeof ResizeObserver === 'undefined') {
+      return () => list.removeEventListener('toggle', handlePopoverToggle);
+    }
+
+    let rafId: number | null = null;
     const observer = new ResizeObserver(() => {
-      measureLayout();
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        measureLayout();
+      });
     });
     observer.observe(header);
     observer.observe(list);
 
     return () => {
+      list.removeEventListener('toggle', handlePopoverToggle);
+      if (rafId !== null) cancelAnimationFrame(rafId);
       observer.disconnect();
     };
   }, [user?.uid]);
@@ -226,10 +251,10 @@ export default function AppLayout({ children }: AppLayoutProps) {
         className={`app-header ${isWide ? 'is-wide' : ''}`}
       >
         <div ref={headerInnerRef} className="app-header-inner">
-          <div className="flex items-center gap-4 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
             <Link
               href="/notebooks"
-              className="flex items-center gap-2 shrink-0 font-bold text-foreground tracking-tight"
+              className="flex min-h-11 items-center gap-1.5 sm:gap-2 shrink-0 font-bold text-foreground tracking-tight"
             >
               <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground">
                 C
@@ -240,10 +265,11 @@ export default function AppLayout({ children }: AppLayoutProps) {
             <nav aria-label="Utama" className="flex items-center">
               <button
                 type="button"
-                className="app-menu-button pressable inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1.5 text-sm font-medium text-foreground hover:bg-muted"
+                className="app-menu-button btn-ghost-reveal inline-flex items-center gap-1 rounded-lg px-2 sm:px-2.5 py-1.5 text-xs sm:text-sm font-medium text-foreground"
                 popoverTarget="app-nav-menu"
                 popoverTargetAction="toggle"
                 aria-controls="app-nav-menu"
+                aria-expanded={menuOpen}
               >
                 <svg
                   aria-hidden="true"
@@ -279,11 +305,9 @@ export default function AppLayout({ children }: AppLayoutProps) {
                       >
                         <span>{item.label}</span>
                         {showBadge && (
-                          <span
-                            aria-label={`${pendingRequests.length} permintaan pertemanan`}
-                            className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-semibold leading-none text-primary-foreground font-mono tabular-nums"
-                          >
+                          <span className="inline-flex min-w-[18px] items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-semibold leading-none text-primary-foreground font-mono tabular-nums">
                             {pendingRequests.length}
+                            <span className="visually-hidden"> permintaan pertemanan</span>
                           </span>
                         )}
                       </Link>
@@ -294,12 +318,12 @@ export default function AppLayout({ children }: AppLayoutProps) {
             </nav>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <Link
               href="/billing"
               aria-current={pathname.startsWith('/billing') ? 'page' : undefined}
               aria-label={`Saldo poin saat ini: ${pointsLabel}. Buka halaman poin dan paket`}
-              className="pressable inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border bg-muted/70 px-3 py-1 text-xs font-semibold text-foreground hover:bg-muted aria-[current=page]:border-primary aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary"
+              className="pressable inline-flex min-h-11 items-center gap-1 sm:gap-1.5 rounded-full border border-border bg-muted/70 px-2 sm:px-3 py-1 text-xs font-semibold text-foreground hover:bg-muted aria-[current=page]:border-primary aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary"
             >
               <svg
                 aria-hidden="true"
@@ -314,9 +338,14 @@ export default function AppLayout({ children }: AppLayoutProps) {
                 <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
               </svg>
               {pointsState.loading ? (
-                <span className="inline-block h-3.5 w-12 rounded bg-border animate-pulse" />
+                <span className="inline-block h-3.5 w-10 sm:w-12 rounded bg-border animate-pulse" />
+              ) : pointsState.totalPoints !== null ? (
+                <span className="font-mono tabular-nums">
+                  {pointsState.totalPoints}
+                  <span className="hidden min-[400px]:inline"> poin</span>
+                </span>
               ) : (
-                <span className="font-mono tabular-nums">{pointsLabel}</span>
+                <span className="font-mono tabular-nums">Poin</span>
               )}
               {pointsState.tier === 'pro' && (
                 <span className="rounded bg-primary px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-primary-foreground">
@@ -336,7 +365,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
               type="button"
               onClick={handleSignOut}
               disabled={signingOut}
-              className="pressable inline-flex min-h-9 items-center rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-60"
+              className="btn-ghost-reveal inline-flex min-h-11 items-center rounded-lg px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-muted-foreground disabled:opacity-60"
             >
               {signingOut ? 'Keluar...' : 'Keluar'}
             </button>

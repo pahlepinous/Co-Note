@@ -234,7 +234,7 @@ export default function NotebooksPage() {
       {/* Search & Ownership Filters */}
       {!loading && notebooks.length > 0 && (
         <search className="mt-6 flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0 flex-1 sm:max-w-xs">
+          <div className="w-full basis-full sm:w-auto sm:basis-auto sm:flex-1 sm:max-w-xs min-w-0">
             <label htmlFor="notebook-search" className="visually-hidden">
               Cari notebook
             </label>
@@ -268,10 +268,10 @@ export default function NotebooksPage() {
                 type="button"
                 aria-pressed={filter === opt.id}
                 onClick={() => setFilter(opt.id)}
-                className={`pressable min-h-9 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                className={`min-h-11 rounded-lg px-3 py-1.5 text-xs font-semibold ${
                   filter === opt.id
-                    ? 'border-primary bg-primary/10 text-primary'
-                    : 'border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground'
+                    ? 'border border-primary/40 bg-primary/10 text-primary'
+                    : 'btn-ghost-reveal text-muted-foreground'
                 }`}
               >
                 {opt.label}
@@ -307,7 +307,7 @@ export default function NotebooksPage() {
           ))}
         </div>
       ) : notebooks.length === 0 ? (
-        <div className="mt-8 rounded-2xl border border-dashed border-border bg-card px-6 py-14 text-center">
+        <div className="mt-8 rounded-2xl bg-card px-6 py-14 text-center">
           <p className="text-base font-semibold text-foreground">
             Belum ada notebook
           </p>
@@ -317,14 +317,14 @@ export default function NotebooksPage() {
           <button
             type="button"
             onClick={() => setShowForm(true)}
-            className="pressable mt-5 inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+            className="pressable mt-5 inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90"
           >
             <span aria-hidden="true">+</span>
             <span>Buat Notebook Pertama</span>
           </button>
         </div>
       ) : filteredNotebooks.length === 0 ? (
-        <div className="mt-8 rounded-2xl border border-dashed border-border bg-card px-6 py-12 text-center">
+        <div className="mt-8 rounded-2xl bg-card px-6 py-12 text-center">
           <p className="text-base font-semibold text-foreground">
             Tidak ada notebook yang cocok
           </p>
@@ -337,7 +337,7 @@ export default function NotebooksPage() {
               setSearchQuery('');
               setFilter('all');
             }}
-            className="pressable mt-4 inline-flex min-h-9 items-center rounded-xl border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted"
+            className="btn-ghost-reveal mt-4 inline-flex min-h-11 items-center rounded-xl bg-muted/60 px-4 py-2 text-xs font-semibold text-foreground"
           >
             Reset Filter
           </button>
@@ -351,7 +351,7 @@ export default function NotebooksPage() {
             return (
               <article
                 key={nb.id}
-                className="card-interactive group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card hover:border-primary/40 hover:shadow-sm"
+                className="surface-reveal card-interactive group flex min-w-0 flex-col overflow-hidden rounded-2xl bg-card hover:shadow-sm"
               >
                 <div
                   className="relative h-24 shrink-0 overflow-hidden bg-muted"
@@ -373,7 +373,7 @@ export default function NotebooksPage() {
                     type="button"
                     onClick={() => setEditingNotebook(nb)}
                     aria-label={`Kelola sampul dan judul ${nb.title}`}
-                    className="pressable absolute top-2.5 right-2.5 rounded-lg border border-white/30 bg-black/45 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-xs hover:bg-black/65"
+                    className="pressable absolute top-2 right-2 inline-flex min-h-11 items-center rounded-lg border border-white/30 bg-slate-950/80 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur-xs hover:bg-slate-950/95"
                   >
                     Kelola
                   </button>

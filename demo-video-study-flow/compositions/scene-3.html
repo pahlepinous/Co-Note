@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=2560, height=1440" />
+    <link rel="stylesheet" href="../shared.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+  </head>
+  <body>
+    <div id="scene-root" data-composition-id="scene-3" data-width="2560" data-height="1440">
+      <div class="bento-stage">
+        <div id="e3-head" class="top-bar">
+          <div>
+            <div class="eyebrow-tag" data-layout-ignore>
+              <span class="eyebrow-dot"></span>
+              <span>03 · SALIN &amp; DENGAR CEPAT</span>
+            </div>
+            <h2 class="editorial-h1">Salin Markdown atau putar lebih cepat.</h2>
+            <p class="editorial-sub">Pindahkan ringkasan ke catatan favoritmu atau dengarkan sambil di jalan.</p>
+          </div>
+          <div class="brand-badge" data-layout-ignore>
+            <span class="brand-sq">C</span>
+            <span>CoNote Studio</span>
+          </div>
+        </div>
+
+        <div class="tools-grid">
+          <div id="e3-md" class="bento-card tool-tile">
+            <div class="tile-head">
+              <span class="tile-h2">Ekspor Markdown</span>
+              <span class="cost-badge" data-layout-ignore>Rangkuman</span>
+            </div>
+            <div class="md-code" data-layout-ignore>
+              # Laju Reaksi &amp; Katalis<br />
+              - Katalis menurunkan energi aktivasi [1].<br />
+              - Tidak ikut habis saat reaksi selesai [1].
+            </div>
+            <div class="md-actions">
+              <span id="e3-copy-btn" class="btn-copy-md" data-layout-ignore>Salin Markdown</span>
+              <span id="e3-copied" class="copied-pill" data-layout-ignore>Tersalin ke clipboard</span>
+            </div>
+          </div>
+
+          <div id="e3-spd" class="bento-card tool-tile">
+            <div class="tile-head">
+              <span class="tile-h2">Ringkasan Audio</span>
+              <span class="cost-badge free-hit" data-layout-ignore>Raka &amp; Dina</span>
+            </div>
+
+            <div class="speed-row" data-layout-ignore>
+              <div id="sp-1" class="spd-pill">1.0×</div>
+              <div id="sp-125" class="spd-pill">1.25×</div>
+              <div id="sp-15" class="spd-pill active">1.5×</div>
+            </div>
+
+            <div class="audio-mini-card">
+              <div class="audio-line">
+                <strong>Dina:</strong> Jadi suhu naik dan katalis sama-sama bikin reaksi lebih cepat ya?
+              </div>
+              <div class="audio-line">
+                <strong>Raka:</strong> Betul, bedanya katalis menurunkan energi aktivasi.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      tl.fromTo('#e3-head', { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power3.out' }, 0.05)
+        .fromTo(['#e3-md', '#e3-spd'], { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.45, stagger: 0.14, ease: 'power3.out' }, 0.15)
+        .set('#e3-copied', { opacity: 0, scale: 0.92 }, 0)
+        // Local ~3.3s ("Klik Salin Markdown dalam satu ketukan")
+        .to('#e3-copy-btn', { scale: 0.94, duration: 0.14, ease: 'power2.out' }, 3.25)
+        .to('#e3-copy-btn', { scale: 1, duration: 0.2, ease: 'back.out(1.6)' }, 3.42)
+        .to('#e3-copied', { opacity: 1, scale: 1, duration: 0.32, ease: 'back.out(1.4)' }, 3.55)
+        // Local ~6.0s ("atau putar ringkasan audio satu setengah kali")
+        .to('#sp-15', { scale: 1.07, duration: 0.25, ease: 'back.out(1.6)' }, 6.0)
+        .to('#sp-15', { scale: 1, duration: 0.25, ease: 'power2.inOut' }, 6.35);
+
+      window.__timelines['scene-3'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

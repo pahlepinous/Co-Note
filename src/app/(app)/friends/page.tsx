@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useAuth } from '@/hooks/use-auth';
@@ -12,14 +12,8 @@ import {
   sendFriendRequest,
   unfriend,
 } from '@/lib/firebase/friends';
-import type { UserProfile } from '@/types';
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'U';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
+import { getInitials } from '@/lib/text';
+import type { FriendSearchUser } from '@/types';
 
 export default function FriendsPage() {
   const { user } = useAuth();
@@ -27,7 +21,7 @@ export default function FriendsPage() {
 
   const [emailQuery, setEmailQuery] = useState('');
   const [searching, setSearching] = useState(false);
-  const [searchResult, setSearchResult] = useState<UserProfile | null>(null);
+  const [searchResult, setSearchResult] = useState<FriendSearchUser | null>(null);
   const [searchMessage, setSearchMessage] = useState<string | null>(null);
   const [sendingRequest, setSendingRequest] = useState(false);
   const [requestSuccess, setRequestSuccess] = useState<string | null>(null);
@@ -35,31 +29,48 @@ export default function FriendsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmUnfriendUid, setConfirmUnfriendUid] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [searchInvalid, setSearchInvalid] = useState(false);
+  const requestAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      requestAbortRef.current?.abort();
+    };
+  }, []);
 
   async function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!user) return;
     const trimmed = emailQuery.trim();
     setSearchMessage(null);
     setRequestSuccess(null);
     setActionError(null);
     setSearchResult(null);
+    setSearchInvalid(false);
 
     if (!trimmed) {
+      setSearchInvalid(true);
       setSearchMessage('Masukkan alamat email untuk mencari pengguna.');
       return;
     }
 
+    requestAbortRef.current?.abort();
+    const controller = new AbortController();
+    requestAbortRef.current = controller;
     setSearching(true);
     try {
-      const found = await searchUserByEmail(trimmed);
+      const idToken = await user.getIdToken();
+      const found = await searchUserByEmail(trimmed, idToken, controller.signal);
       if (!found) {
         setSearchMessage('Pengguna dengan email tersebut tidak ditemukan.');
         return;
       }
       setSearchResult(found);
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       setSearchMessage('Gagal mencari pengguna. Periksa koneksi Anda.');
     } finally {
+      if (requestAbortRef.current === controller) requestAbortRef.current = null;
       setSearching(false);
     }
   }
@@ -71,7 +82,10 @@ export default function FriendsPage() {
     setRequestSuccess(null);
 
     try {
-      await sendFriendRequest(user.uid, toUid);
+      await sendFriendRequest(user.uid, toUid, {
+        displayName: user.displayName || user.email?.split('@')[0] || 'Pengguna',
+        avatarUrl: user.photoURL ?? null,
+      });
       setRequestSuccess('Permintaan pertemanan berhasil dikirim.');
     } catch (err) {
       setActionError(
@@ -82,15 +96,21 @@ export default function FriendsPage() {
     }
   }
 
-  async function handleAccept(friendshipId: string, fromUid: string) {
+  async function handleAccept(friendshipId: string) {
     if (!user) return;
+    requestAbortRef.current?.abort();
+    const controller = new AbortController();
+    requestAbortRef.current = controller;
     setBusyId(friendshipId);
     setActionError(null);
     try {
-      await acceptFriendRequest(friendshipId, fromUid, user.uid);
-    } catch {
+      const idToken = await user.getIdToken();
+      await acceptFriendRequest(friendshipId, idToken, controller.signal);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       setActionError('Gagal menerima permintaan pertemanan.');
     } finally {
+      if (requestAbortRef.current === controller) requestAbortRef.current = null;
       setBusyId(null);
     }
   }
@@ -129,8 +149,8 @@ export default function FriendsPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-slate-900">Teman</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="text-xl font-bold text-foreground">Teman</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           Cari teman lewat email untuk berkolaborasi di notebook bersama.
         </p>
       </div>
@@ -138,34 +158,45 @@ export default function FriendsPage() {
       {(error || actionError) && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+          className="rounded-xl border border-error/30 bg-error/10 px-4 py-3 text-sm text-error"
         >
           {actionError || error}
         </div>
       )}
 
-      <section className="rounded-2xl border border-slate-900/8 bg-white p-5 shadow-xs space-y-4">
-        <h2 className="text-sm font-semibold text-slate-900">Tambah Teman</h2>
-        <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2.5">
+      <section className="rounded-2xl bg-card p-5 space-y-4">
+        <h2 className="text-sm font-semibold text-foreground">Tambah Teman</h2>
+        <form onSubmit={handleSearch} noValidate className="flex flex-col sm:flex-row gap-2.5">
           <input
             type="email"
             value={emailQuery}
-            onChange={(e) => setEmailQuery(e.target.value)}
+            onChange={(e) => {
+              setEmailQuery(e.target.value);
+              if (searchInvalid) setSearchInvalid(false);
+            }}
             placeholder="nama@email.com"
             aria-label="Cari pengguna berdasarkan email"
-            className="flex-1 min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            aria-invalid={searchInvalid ? 'true' : 'false'}
+            aria-describedby={searchMessage ? 'friends-search-message' : undefined}
+            className="min-h-11 flex-1 min-w-0 rounded-xl border border-border bg-card px-3.5 py-2 text-sm text-foreground placeholder:text-slate-500 aria-[invalid=true]:border-error focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
           />
           <button
             type="submit"
             disabled={searching}
-            className="shrink-0 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition-[transform,background-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-indigo-700 active:scale-[0.97] disabled:opacity-60"
+            className="pressable inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
           >
             {searching ? 'Mencari...' : 'Cari'}
           </button>
         </form>
 
         {searchMessage && (
-          <p className="text-sm text-slate-600">{searchMessage}</p>
+          <p
+            id="friends-search-message"
+            role={searchInvalid ? 'alert' : 'status'}
+            className={`text-sm ${searchInvalid ? 'font-medium text-error' : 'text-muted-foreground'}`}
+          >
+            {searchMessage}
+          </p>
         )}
 
         {requestSuccess && (
@@ -173,7 +204,7 @@ export default function FriendsPage() {
         )}
 
         {searchResult && (
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+          <div className="surface-reveal flex items-center justify-between gap-3 rounded-xl bg-muted/50 p-3.5">
             <div className="flex items-center gap-3 min-w-0">
               {searchResult.avatarUrl || searchResult.photoURL ? (
                 <Image
@@ -185,7 +216,7 @@ export default function FriendsPage() {
                   className="h-10 w-10 shrink-0 rounded-full object-cover border border-slate-200"
                 />
               ) : (
-                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
                   {getInitials(searchResult.displayName || searchResult.email)}
                 </span>
               )}
@@ -215,7 +246,7 @@ export default function FriendsPage() {
                 type="button"
                 disabled={sendingRequest}
                 onClick={() => handleSendRequest(searchResult.uid)}
-                className="shrink-0 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-[transform,background-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-indigo-700 active:scale-[0.97] disabled:opacity-60"
+                className="pressable inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
               >
                 {sendingRequest ? 'Mengirim...' : 'Tambah Teman'}
               </button>
@@ -224,24 +255,24 @@ export default function FriendsPage() {
         )}
       </section>
 
-      <section className="rounded-2xl border border-slate-900/8 bg-white p-5 shadow-xs space-y-3">
+      <section className="rounded-2xl bg-card p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-900">Permintaan Masuk</h2>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 tabular-nums">
+          <h2 className="text-sm font-semibold text-foreground">Permintaan Masuk</h2>
+          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground tabular-nums">
             {pendingRequests.length}
           </span>
         </div>
 
         {loading ? (
           <div className="space-y-2.5">
-            <div className="h-14 animate-pulse rounded-xl bg-slate-100" />
+            <div className="h-14 animate-pulse rounded-xl bg-muted" />
           </div>
         ) : pendingRequests.length === 0 ? (
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-muted-foreground">
             Belum ada permintaan pertemanan masuk.
           </p>
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-border/60">
             {pendingRequests.map((req) => {
               const isBusy = busyId === req.id;
               return (
@@ -260,7 +291,7 @@ export default function FriendsPage() {
                         className="h-9 w-9 shrink-0 rounded-full object-cover border border-slate-200"
                       />
                     ) : (
-                      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700">
+                      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
                         {getInitials(req.senderName)}
                       </span>
                     )}
@@ -276,12 +307,12 @@ export default function FriendsPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => handleAccept(req.id, req.fromUid)}
-                      className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition-[transform,background-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-indigo-700 active:scale-[0.97] disabled:opacity-60"
+                      onClick={() => handleAccept(req.id)}
+                      className="pressable inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
                     >
                       Terima
                     </button>
@@ -289,7 +320,7 @@ export default function FriendsPage() {
                       type="button"
                       disabled={isBusy}
                       onClick={() => handleReject(req.id)}
-                      className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-[transform,background-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-slate-50 active:scale-[0.97] disabled:opacity-60"
+                      className="btn-ghost-reveal inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg px-3.5 py-2 text-xs font-semibold text-muted-foreground disabled:opacity-60"
                     >
                       Tolak
                     </button>
@@ -301,25 +332,25 @@ export default function FriendsPage() {
         )}
       </section>
 
-      <section className="rounded-2xl border border-slate-900/8 bg-white p-5 shadow-xs space-y-3">
+      <section className="rounded-2xl bg-card p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-900">Daftar Teman</h2>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700 tabular-nums">
+          <h2 className="text-sm font-semibold text-foreground">Daftar Teman</h2>
+          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground tabular-nums">
             {friends.length}
           </span>
         </div>
 
         {loading ? (
           <div className="space-y-2.5">
-            <div className="h-14 animate-pulse rounded-xl bg-slate-100" />
-            <div className="h-14 animate-pulse rounded-xl bg-slate-100" />
+            <div className="h-14 animate-pulse rounded-xl bg-muted" />
+            <div className="h-14 animate-pulse rounded-xl bg-muted" />
           </div>
         ) : friends.length === 0 ? (
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-muted-foreground">
             Belum ada teman. Cari teman lewat email di atas untuk mulai belajar bersama.
           </p>
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-border/60">
             {friends.map((friend) => {
               const isBusy = busyId === friend.uid;
               const isConfirming = confirmUnfriendUid === friend.uid;
@@ -357,7 +388,7 @@ export default function FriendsPage() {
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleUnfriend(friend.uid)}
-                        className="rounded-lg bg-rose-600 px-2.5 py-1.5 text-xs font-semibold text-white transition-[transform,background-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-rose-700 active:scale-[0.97] disabled:opacity-60"
+                        className="inline-flex min-h-11 items-center justify-center rounded-lg bg-rose-600 px-3 py-2 text-xs font-semibold text-white transition-[transform,background-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-rose-700 active:scale-[0.97] disabled:opacity-60"
                       >
                         {isBusy ? 'Menghapus...' : 'Konfirmasi'}
                       </button>
@@ -365,7 +396,7 @@ export default function FriendsPage() {
                         type="button"
                         disabled={isBusy}
                         onClick={() => setConfirmUnfriendUid(null)}
-                        className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-[transform,background-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-slate-50 active:scale-[0.97] disabled:opacity-60"
+                        className="btn-ghost-reveal inline-flex min-h-11 items-center justify-center rounded-lg px-3 py-2 text-xs font-semibold text-muted-foreground disabled:opacity-60"
                       >
                         Batal
                       </button>
@@ -375,7 +406,7 @@ export default function FriendsPage() {
                       type="button"
                       disabled={isBusy}
                       onClick={() => setConfirmUnfriendUid(friend.uid)}
-                      className="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-[transform,background-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-rose-50 hover:border-rose-200 hover:text-rose-700 active:scale-[0.97] disabled:opacity-60"
+                      className="btn-ghost-reveal inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg px-3.5 py-2 text-xs font-semibold text-muted-foreground hover:text-error disabled:opacity-60"
                     >
                       Hapus Teman
                     </button>

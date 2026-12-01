@@ -28,6 +28,14 @@ interface ResolvedPointState {
   userRef: FirebaseFirestore.DocumentReference;
   snapshot: PointBalanceSnapshot;
   updates: Record<string, unknown>;
+  demoBillingUsedAtMs: number | null;
+}
+
+export class DemoPurchaseLimitError extends Error {
+  constructor(message = 'Batas maksimal 1× simulasi pembelian per akun telah digunakan.') {
+    super(message);
+    this.name = 'DemoPurchaseLimitError';
+  }
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -107,7 +115,40 @@ async function resolveUserPointState(
   const userRef = adminDb.collection('users').doc(uid);
   const snap = await tx.get(userRef);
   if (!snap.exists) {
-    throw new Error('Profil pengguna tidak ditemukan.');
+    const nextMidnight = getNextUtcMidnight(now);
+    const allowance = getDailyAllowance('free', null, now.getTime());
+    const seedPayload: Record<string, unknown> = {
+      uid,
+      subscriptionTier: 'free',
+      subscriptionExpiresAt: null,
+      dailyPoints: allowance,
+      dailyResetAt: Timestamp.fromDate(nextMidnight),
+      bonusPoints: 0,
+      demoBillingUsedAt: null,
+      createdAt: Timestamp.fromDate(now),
+      updatedAt: Timestamp.fromDate(now),
+    };
+    tx.set(userRef, seedPayload, { merge: true });
+    recordTransaction(tx, {
+      uid,
+      type: 'daily_reset',
+      amount: allowance,
+      bucket: 'daily',
+      description: 'Reset kuota harian (Gratis)',
+      now,
+    });
+    return {
+      userRef,
+      updates: {},
+      demoBillingUsedAtMs: null,
+      snapshot: toSnapshot(
+        'free',
+        null,
+        allowance,
+        nextMidnight.getTime(),
+        0,
+      ),
+    };
   }
 
   const data = snap.data() ?? {};
@@ -173,6 +214,7 @@ async function resolveUserPointState(
   return {
     userRef,
     updates,
+    demoBillingUsedAtMs: timestampToMs(data.demoBillingUsedAt),
     snapshot: toSnapshot(
       effectiveTier,
       effectiveExpiresAtMs,
@@ -183,17 +225,183 @@ async function resolveUserPointState(
   };
 }
 
-/** Ensures daily quota reset / Pro expiry is reflected and returns fresh balance. */
-export async function ensureFreshDailyPoints(
-  uid: string
-): Promise<PointBalanceSnapshot> {
+/** Ensures daily quota reset / Pro expiry is reflected and returns balance + 1x demo usage flag. */
+export async function getPointBalanceWithDemoStatus(uid: string): Promise<{
+  balance: PointBalanceSnapshot;
+  demoPurchaseUsed: boolean;
+}> {
   const now = new Date();
   return adminDb.runTransaction(async (tx) => {
     const state = await resolveUserPointState(tx, uid, now);
     if (Object.keys(state.updates).length > 0) {
       tx.update(state.userRef, state.updates);
     }
-    return state.snapshot;
+    return {
+      balance: state.snapshot,
+      demoPurchaseUsed: state.demoBillingUsedAtMs !== null,
+    };
+  });
+}
+
+/** Ensures daily quota reset / Pro expiry is reflected and returns fresh balance. */
+export async function ensureFreshDailyPoints(
+  uid: string
+): Promise<PointBalanceSnapshot> {
+  const { balance } = await getPointBalanceWithDemoStatus(uid);
+  return balance;
+}
+
+export interface PointReservation {
+  amount: number;
+  spentDaily: number;
+  spentBonus: number;
+  balance: PointBalanceSnapshot;
+}
+
+/**
+ * Atomically reserves `minAmount` points from daily/bonus buckets inside a
+ * transaction before running paid AI/transcription work to prevent concurrent races.
+ */
+export async function reservePoints(
+  uid: string,
+  minAmount: number = 1,
+): Promise<
+  | { ok: true; reservation: PointReservation }
+  | { ok: false; balance: PointBalanceSnapshot }
+> {
+  const now = new Date();
+  const amount = Math.max(1, Math.ceil(minAmount));
+
+  return adminDb.runTransaction(async (tx) => {
+    const state = await resolveUserPointState(tx, uid, now);
+    const { snapshot, updates, userRef } = state;
+    const deduction = calculateBucketDeduction(
+      snapshot.dailyPoints,
+      snapshot.bonusPoints,
+      amount,
+    );
+
+    if (!deduction.ok) {
+      if (Object.keys(updates).length > 0) {
+        tx.update(userRef, updates);
+      }
+      return { ok: false, balance: snapshot };
+    }
+
+    updates.dailyPoints = deduction.dailyPointsAfter;
+    updates.bonusPoints = deduction.bonusPointsAfter;
+    tx.update(userRef, updates);
+
+    return {
+      ok: true,
+      reservation: {
+        amount,
+        spentDaily: deduction.spentDaily,
+        spentBonus: deduction.spentBonus,
+        balance: toSnapshot(
+          snapshot.subscriptionTier,
+          snapshot.subscriptionExpiresAtMs,
+          deduction.dailyPointsAfter,
+          snapshot.dailyResetAtMs,
+          deduction.bonusPointsAfter,
+        ),
+      },
+    };
+  });
+}
+
+/** Restores previously reserved points when upstream AI/storage persistence fails. */
+export async function refundReservedPoints(
+  uid: string,
+  reservation: PointReservation,
+): Promise<void> {
+  const now = new Date();
+  await adminDb
+    .runTransaction(async (tx) => {
+      const state = await resolveUserPointState(tx, uid, now);
+      const { snapshot, updates, userRef } = state;
+      updates.dailyPoints = snapshot.dailyPoints + reservation.spentDaily;
+      updates.bonusPoints = snapshot.bonusPoints + reservation.spentBonus;
+      tx.update(userRef, updates);
+    })
+    .catch((err) => {
+      console.error('[admin-points] failed to refund reserved points:', err);
+    });
+}
+
+/**
+ * Settles a pre-reserved operation by deducting any remaining delta above
+ * `reservation.amount` and recording a single `pointTransactions` ledger row.
+ */
+export async function settleReservedPoints(params: {
+  uid: string;
+  reservation: PointReservation;
+  totalAmount: number;
+  description: string;
+  notebookId?: string;
+}): Promise<{ deducted: number; balance: PointBalanceSnapshot }> {
+  const now = new Date();
+  const targetTotal = Number.isFinite(params.totalAmount)
+    ? Math.max(params.reservation.amount, Math.ceil(params.totalAmount))
+    : params.reservation.amount;
+  const extraRequested = Math.max(0, targetTotal - params.reservation.amount);
+
+  return adminDb.runTransaction(async (tx) => {
+    const state = await resolveUserPointState(tx, params.uid, now);
+    const { snapshot, updates, userRef } = state;
+
+    const clampedExtra = Math.min(extraRequested, snapshot.totalPoints);
+    const extraDeduction = calculateBucketDeduction(
+      snapshot.dailyPoints,
+      snapshot.bonusPoints,
+      clampedExtra,
+    );
+
+    const dailyAfter = extraDeduction.ok
+      ? extraDeduction.dailyPointsAfter
+      : snapshot.dailyPoints;
+    const bonusAfter = extraDeduction.ok
+      ? extraDeduction.bonusPointsAfter
+      : snapshot.bonusPoints;
+
+    if (clampedExtra > 0) {
+      updates.dailyPoints = dailyAfter;
+      updates.bonusPoints = bonusAfter;
+    }
+    if (Object.keys(updates).length > 0) {
+      tx.update(userRef, updates);
+    }
+
+    const totalDeducted = params.reservation.amount + clampedExtra;
+    const usedDaily =
+      params.reservation.spentDaily +
+      (extraDeduction.ok ? extraDeduction.spentDaily : 0);
+    const usedBonus =
+      params.reservation.spentBonus +
+      (extraDeduction.ok ? extraDeduction.spentBonus : 0);
+    const bucket: 'daily' | 'bonus' | 'mixed' =
+      usedDaily > 0 && usedBonus > 0 ? 'mixed' : usedBonus > 0 ? 'bonus' : 'daily';
+
+    recordTransaction(tx, {
+      uid: params.uid,
+      type: 'deduct',
+      amount: totalDeducted,
+      bucket,
+      description: params.description,
+      notebookId: params.notebookId,
+      now,
+    });
+
+    return {
+      deducted: totalDeducted,
+      balance: toSnapshot(
+        snapshot.subscriptionTier,
+        snapshot.subscriptionExpiresAtMs,
+        dailyAfter,
+        snapshot.dailyResetAtMs,
+        bonusAfter,
+      ),
+    };
   });
 }
 
@@ -308,7 +516,11 @@ export async function applyPointPackage(
 
   return adminDb.runTransaction(async (tx) => {
     const state = await resolveUserPointState(tx, uid, now);
+    if (state.demoBillingUsedAtMs !== null) {
+      throw new DemoPurchaseLimitError();
+    }
     const { snapshot, updates, userRef } = state;
+    updates.demoBillingUsedAt = Timestamp.fromDate(now);
 
     if (pkg.kind === 'subscription') {
       const durationDays = pkg.durationDays ?? PRO_SUBSCRIPTION_DAYS;

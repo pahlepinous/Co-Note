@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=2560, height=1440" />
+    <link rel="stylesheet" href="../shared.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+  </head>
+  <body>
+    <div id="scene-root" data-composition-id="scene-1" data-width="2560" data-height="1440">
+      <div class="split-stage">
+        <div class="story-rail">
+          <div id="f1-badge" class="step-badge" data-layout-ignore>
+            <span class="step-dot"></span>
+            <span>01 · EKSTRAK REKAMAN</span>
+          </div>
+          <h1 id="f1-title" class="rail-headline">Rekaman 40 menit? Keluarkan teksnya saja.</h1>
+          <p id="f1-copy" class="rail-copy">
+            Masukkan audio kelas ke CoNote. Teksnya siap dipakai, lalu file aslinya langsung terhapus otomatis.
+          </p>
+          <div class="progress-dots" data-layout-ignore>
+            <span class="p-dot active"></span>
+            <span class="p-dot"></span>
+            <span class="p-dot"></span>
+            <span class="p-dot"></span>
+          </div>
+        </div>
+
+        <div class="stage-canvas">
+          <div id="f1-card" class="app-card">
+            <div class="app-header">
+              <div class="brand-lockup-sm" data-layout-ignore>
+                <span class="brand-mark-sm">C</span>
+                <span>CoNote</span>
+              </div>
+              <div class="nb-pill" data-layout-ignore>Sejarah: Bab 5 Proklamasi</div>
+              <div class="pts-pill" data-layout-ignore>30 poin</div>
+            </div>
+
+            <div class="extract-body">
+              <div class="file-drop-card">
+                <div class="file-row">
+                  <div class="file-info">
+                    <div class="file-name">Rekaman-Kelas-Sejarah.mp3</div>
+                    <div class="file-sub" data-layout-ignore>Durasi 40 menit · 34,2 MB</div>
+                  </div>
+                  <span id="f1-status-pill" class="type-pill pill-mp3" data-layout-ignore>AUDIO MENTAH</span>
+                </div>
+
+                <div class="wave-strip" data-layout-ignore>
+                  <div class="w-bar" id="fw1" style="height: 22px"></div>
+                  <div class="w-bar" id="fw2" style="height: 40px"></div>
+                  <div class="w-bar" id="fw3" style="height: 30px"></div>
+                  <div class="w-bar" id="fw4" style="height: 44px"></div>
+                  <div class="w-bar" id="fw5" style="height: 24px"></div>
+                  <div class="w-bar" id="fw6" style="height: 36px"></div>
+                  <div class="w-bar" id="fw7" style="height: 42px"></div>
+                  <div class="w-bar" id="fw8" style="height: 20px"></div>
+                  <div class="w-bar" id="fw9" style="height: 34px"></div>
+                  <div class="w-bar" id="fw10" style="height: 28px"></div>
+                </div>
+
+                <div class="progress-track">
+                  <div id="f1-progress" class="progress-fill"></div>
+                </div>
+              </div>
+
+              <div class="result-grid">
+                <div id="f1-res-text" class="result-tile extracted">
+                  <span class="type-pill pill-green" data-layout-ignore>TEKS SIAP DIPAKAI</span>
+                  <div class="tile-title">Transkrip tersimpan</div>
+                  <div class="tile-text">
+                    "16 Agustus: Soekarno-Hatta ke Rengasdengklok..."
+                  </div>
+                </div>
+
+                <div id="f1-res-del" class="result-tile deleted">
+                  <span class="type-pill pill-pdf" data-layout-ignore>FILE ASLI DIHAPUS</span>
+                  <div class="tile-title">Audio mentah dibersihkan</div>
+                  <div class="tile-text">
+                    0 MB tersisa di server.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      // Frame 0 holds visible headline + upload card cleanly
+      tl.set(['#f1-res-text', '#f1-res-del'], { opacity: 0.25, y: 18 }, 0)
+        .set('#f1-progress', { scaleX: 0.08 }, 0);
+
+      // Gentle waveform shimmer while narrator describes 40-min class recording (0.8s - 4.7s)
+      const bars = ['#fw1', '#fw2', '#fw3', '#fw4', '#fw5', '#fw6', '#fw7', '#fw8', '#fw9', '#fw10'];
+      [0.8, 1.8, 2.8, 3.8].forEach((t) => {
+        tl.to(bars, { scaleY: 1.28, duration: 0.35, stagger: 0.04, ease: 'sine.inOut' }, t)
+          .to(bars, { scaleY: 0.9, duration: 0.4, stagger: 0.04, ease: 'sine.inOut' }, t + 0.4);
+      });
+
+      // 4.75s ("Tinggal masukkan ke CoNote") -> extract sweep & clean reveal
+      tl.to('#f1-progress', { scaleX: 1, duration: 1.25, ease: 'power2.inOut' }, 4.75)
+        .to('#f1-res-text', { opacity: 1, y: 0, duration: 0.42, ease: 'power3.out' }, 5.5)
+        .to('#f1-res-del', { opacity: 1, y: 0, duration: 0.42, ease: 'power3.out' }, 6.1)
+        .to('#f1-status-pill', { scale: 1.08, duration: 0.2, ease: 'power2.out' }, 6.85)
+        .to('#f1-status-pill', { scale: 1, duration: 0.25, ease: 'power2.inOut' }, 7.1);
+
+      window.__timelines['scene-1'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

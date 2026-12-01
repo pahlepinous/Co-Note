@@ -17,7 +17,7 @@ import {
   uploadAndProcessSource,
   type SourceUploadStage,
 } from '@/lib/firebase/sources';
-import { MAX_SOURCE_FILE_SIZE_BYTES } from '@/types';
+import { MAX_SOURCE_FILE_SIZE_BYTES, MAX_SOURCE_FILE_SIZE_MB } from '@/types';
 
 type UploadTab = 'file' | 'url';
 
@@ -52,11 +52,20 @@ export function SourceUploadModal({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fileTabRef = useRef<HTMLButtonElement>(null);
   const urlTabRef = useRef<HTMLButtonElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const titleId = useId();
+  const fileTabId = useId();
+  const urlTabId = useId();
   const fileInputId = useId();
   const urlInputId = useId();
   const urlTitleId = useId();
+
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
 
   const [activeTab, setActiveTab] = useState<UploadTab>('file');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -65,9 +74,14 @@ export function SourceUploadModal({
   const [urlTitle, setUrlTitle] = useState('');
 
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [stage, setStage] = useState<SourceUploadStage | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [needsPoints, setNeedsPoints] = useState(false);
+
+  useEffect(() => {
+    busyRef.current = busy;
+  }, [busy]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -101,7 +115,7 @@ export function SourceUploadModal({
       pressedOutside = isOutside(e);
     };
     const onUp = (e: PointerEvent) => {
-      if (pressedOutside && isOutside(e) && !busy) {
+      if (!busyRef.current && pressedOutside && isOutside(e)) {
         dialog.close();
       }
       pressedOutside = false;
@@ -113,7 +127,7 @@ export function SourceUploadModal({
       dialog.removeEventListener('pointerdown', onDown);
       dialog.removeEventListener('pointerup', onUp);
     };
-  }, [busy]);
+  }, []);
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
@@ -142,7 +156,7 @@ export function SourceUploadModal({
     if (file.size > MAX_SOURCE_FILE_SIZE_BYTES) {
       setSelectedFile(null);
       setError(
-        `Ukuran file (${formatMb(file.size)}) melebihi batas maksimal 50 MB.`,
+        `Ukuran file (${formatMb(file.size)}) melebihi batas maksimal ${MAX_SOURCE_FILE_SIZE_MB} MB.`,
       );
       return;
     }
@@ -168,6 +182,9 @@ export function SourceUploadModal({
     setBusy(true);
     setError(null);
     setNeedsPoints(false);
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     try {
       const idToken = await getIdToken();
       const result = await uploadAndProcessSource({
@@ -175,6 +192,7 @@ export function SourceUploadModal({
         uid,
         file: selectedFile,
         idToken,
+        signal: controller.signal,
         onStage: setStage,
       });
       setSelectedFile(null);
@@ -182,6 +200,13 @@ export function SourceUploadModal({
       onClose();
     } catch (err) {
       setStage(null);
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
+      if (err instanceof DOMException && err.name === 'TimeoutError') {
+        setError('Waktu unggah habis. Periksa koneksi Anda lalu coba lagi.');
+        return;
+      }
       if (err instanceof SourceProcessError && err.status === 402) {
         setNeedsPoints(true);
       }
@@ -189,6 +214,9 @@ export function SourceUploadModal({
         err instanceof Error ? err.message : 'Gagal memproses file sumber.',
       );
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
       setBusy(false);
     }
   }
@@ -200,6 +228,9 @@ export function SourceUploadModal({
     setBusy(true);
     setError(null);
     setNeedsPoints(false);
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     try {
       const idToken = await getIdToken();
       const result = await addUrlSource({
@@ -207,26 +238,53 @@ export function SourceUploadModal({
         url: urlValue.trim(),
         title: urlTitle.trim() || undefined,
         idToken,
+        signal: controller.signal,
       });
       setUrlValue('');
       setUrlTitle('');
       onAdded?.(result.sourceId);
       onClose();
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
+      if (err instanceof DOMException && err.name === 'TimeoutError') {
+        setError('Waktu pengambilan URL habis. Coba lagi.');
+        return;
+      }
       setError(
         err instanceof Error ? err.message : 'Gagal mengambil konten URL.',
       );
     } finally {
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
       setBusy(false);
     }
+  }
+
+  function handleDialogClose() {
+    abortControllerRef.current?.abort();
+    if (dialogRef.current) {
+      dialogRef.current.returnValue = '';
+    }
+    onClose();
+  }
+
+  function handleCancelClick() {
+    abortControllerRef.current?.abort();
+    dialogRef.current?.close();
   }
 
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      onClose={() => {
-        if (!busy) onClose();
+      onClose={handleDialogClose}
+      onCancel={(e) => {
+        if (busy) {
+          e.preventDefault();
+        }
       }}
       closedby={busy ? 'none' : 'any'}
       className="m-auto w-[min(92dvw,32rem)] rounded-2xl border border-border bg-card p-0 text-foreground shadow-xl"
@@ -234,19 +292,18 @@ export function SourceUploadModal({
       <div className="p-5 sm:p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h1 id={titleId} className="text-lg font-bold text-foreground">
+            <h2 id={titleId} className="text-lg font-bold text-foreground">
               Tambah Sumber Belajar
-            </h1>
+            </h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Maksimal 50 MB per file. File mentah dihapus otomatis setelah menjadi teks.
+              Maksimal {MAX_SOURCE_FILE_SIZE_MB} MB per file. File mentah dihapus otomatis setelah menjadi teks.
             </p>
           </div>
           <button
             type="button"
-            onClick={() => dialogRef.current?.close()}
-            disabled={busy}
+            onClick={handleCancelClick}
             aria-label="Tutup dialog"
-            className="pressable inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-sm font-semibold text-muted-foreground hover:bg-muted disabled:opacity-50"
+            className="pressable inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border bg-card text-sm font-semibold text-muted-foreground hover:bg-muted"
           >
             &times;
           </button>
@@ -259,18 +316,20 @@ export function SourceUploadModal({
         >
           {(
             [
-              { id: 'file', label: 'Unggah File (<= 50 MB)', ref: fileTabRef },
-              { id: 'url', label: 'Tautan Artikel / URL', ref: urlTabRef },
+              { id: 'file', domId: fileTabId, label: `Unggah File (<= ${MAX_SOURCE_FILE_SIZE_MB} MB)`, ref: fileTabRef },
+              { id: 'url', domId: urlTabId, label: 'Tautan Artikel / URL', ref: urlTabRef },
             ] as const
           ).map((tab) => {
             const selected = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                id={tab.domId}
                 ref={tab.ref}
                 type="button"
                 role="tab"
                 aria-selected={selected}
+                aria-controls={`${tab.domId}-panel`}
                 tabIndex={selected ? 0 : -1}
                 disabled={busy}
                 onClick={() => {
@@ -279,10 +338,10 @@ export function SourceUploadModal({
                   setNeedsPoints(false);
                 }}
                 onKeyDown={handleTabKeyDown}
-                className={`pressable flex-1 rounded-lg border-b-2 px-3 py-1.5 text-xs font-semibold ${
+                className={`pressable min-h-11 flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${
                   selected
-                    ? 'border-primary bg-card text-primary shadow-xs'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
+                    ? 'bg-card text-primary shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
                 {tab.label}
@@ -309,7 +368,7 @@ export function SourceUploadModal({
         )}
 
         {/* File Upload Tab */}
-        <div role="tabpanel" hidden={activeTab !== 'file'}>
+        <div id={`${fileTabId}-panel`} role="tabpanel" aria-labelledby={fileTabId} hidden={activeTab !== 'file'}>
           <form onSubmit={handleFileSubmit} className="mt-4 space-y-4">
             <label
               htmlFor={fileInputId}
@@ -319,7 +378,7 @@ export function SourceUploadModal({
               }}
               onDragLeave={() => setDragActive(false)}
               onDrop={handleDrop}
-              className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-7 text-center transition-colors ${
+              className={`flex min-h-24 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-7 text-center transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-primary has-[:focus-visible]:outline-offset-2 ${
                 dragActive
                   ? 'border-primary bg-primary/5'
                   : 'border-border bg-background hover:bg-muted/50'
@@ -331,7 +390,7 @@ export function SourceUploadModal({
                 disabled={busy}
                 accept=".pdf,.docx,.txt,.md,.csv,.json,.mp3,.wav,.m4a,.ogg,.mp4,.mov,.webm,.png,.jpg,.jpeg,.webp"
                 onChange={handleFileChange}
-                className="visually-hidden"
+                className="sr-only"
               />
               <span className="text-sm font-semibold text-foreground">
                 {selectedFile
@@ -341,7 +400,7 @@ export function SourceUploadModal({
               <span className="mt-1 text-xs text-muted-foreground font-mono tabular-nums">
                 {selectedFile
                   ? `${formatMb(selectedFile.size)} · siap diproses`
-                  : 'PDF, DOCX, TXT, Audio/Video, atau Gambar (maks. 50 MB)'}
+                  : `PDF, DOCX, TXT, Audio/Video, atau Gambar (maks. ${MAX_SOURCE_FILE_SIZE_MB} MB)`}
               </span>
             </label>
 
@@ -358,16 +417,15 @@ export function SourceUploadModal({
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={() => dialogRef.current?.close()}
-                disabled={busy}
-                className="pressable min-h-9 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-60"
+                onClick={handleCancelClick}
+                className="pressable min-h-11 rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted"
               >
-                Batal
+                {busy ? 'Batalkan' : 'Batal'}
               </button>
               <button
                 type="submit"
                 disabled={!selectedFile || busy}
-                className="pressable min-h-9 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
+                className="pressable min-h-11 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
               >
                 {busy ? 'Memproses...' : 'Transkripsi & Simpan Teks'}
               </button>
@@ -376,7 +434,7 @@ export function SourceUploadModal({
         </div>
 
         {/* URL Tab */}
-        <div role="tabpanel" hidden={activeTab !== 'url'}>
+        <div id={`${urlTabId}-panel`} role="tabpanel" aria-labelledby={urlTabId} hidden={activeTab !== 'url'}>
           <form onSubmit={handleUrlSubmit} className="mt-4 space-y-4">
             <div>
               <label htmlFor={urlInputId} className="block text-xs font-semibold text-foreground">
@@ -415,16 +473,15 @@ export function SourceUploadModal({
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={() => dialogRef.current?.close()}
-                disabled={busy}
-                className="pressable min-h-9 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-60"
+                onClick={handleCancelClick}
+                className="pressable min-h-11 rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted"
               >
-                Batal
+                {busy ? 'Batalkan' : 'Batal'}
               </button>
               <button
                 type="submit"
                 disabled={!urlValue.trim() || busy}
-                className="pressable min-h-9 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
+                className="pressable min-h-11 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
               >
                 {busy ? 'Mengambil Teks...' : 'Ambil Teks URL'}
               </button>

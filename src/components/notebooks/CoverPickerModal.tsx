@@ -8,19 +8,21 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from 'react';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { storage } from '@/lib/firebase/config';
+import { auth } from '@/lib/firebase/config';
 import {
   deleteNotebook,
   renameNotebook,
   updateNotebookCover,
 } from '@/lib/firebase/notebooks';
+import { createBoundedSignal } from '@/lib/http-signal';
 import {
   MAX_COVER_IMAGE_SIZE_BYTES,
   type Notebook,
   type NotebookCoverPreset,
   type NotebookCoverType,
 } from '@/types';
+
+const COVER_UPLOAD_TIMEOUT_MS = 30_000;
 
 export interface CoverPresetMeta {
   id: NotebookCoverPreset;
@@ -149,6 +151,13 @@ export function CoverPickerModal({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const saveAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      saveAbortRef.current?.abort();
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -243,7 +252,7 @@ export function CoverPickerModal({
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!notebook) return;
+    if (!notebook || saving) return;
 
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
@@ -253,20 +262,45 @@ export function CoverPickerModal({
 
     setSaving(true);
     setError(null);
+    saveAbortRef.current?.abort();
+    const controller = new AbortController();
+    saveAbortRef.current = controller;
     try {
       const nextCoverType = coverType;
       let nextCoverValue = coverValue;
 
       if (coverType === 'image' && pendingWebp) {
-        const storageRef = ref(
-          storage,
-          `notebook-covers/${uid}/${notebook.id}-${Date.now()}.webp`,
+        const token = await auth.currentUser?.getIdToken();
+        if (!token) {
+          throw new Error('Sesi login tidak aktif. Muat ulang halaman lalu coba lagi.');
+        }
+        const formData = new FormData();
+        formData.append('kind', 'cover');
+        formData.append('notebookId', notebook.id);
+        formData.append('file', pendingWebp.blob, 'cover.webp');
+
+        const { signal, cleanup } = createBoundedSignal(
+          COVER_UPLOAD_TIMEOUT_MS,
+          controller.signal,
         );
-        await uploadBytes(storageRef, pendingWebp.blob, {
-          contentType: 'image/webp',
-          cacheControl: 'public, max-age=31536000',
-        });
-        nextCoverValue = await getDownloadURL(storageRef);
+        try {
+          const res = await fetch('/api/storage/upload', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+            body: formData,
+            signal,
+          });
+          const data = (await res.json().catch(() => ({}))) as {
+            url?: string;
+            error?: string;
+          };
+          if (!res.ok || !data.url) {
+            throw new Error(data.error || 'Gagal mengunggah gambar sampul.');
+          }
+          nextCoverValue = data.url;
+        } finally {
+          cleanup();
+        }
       }
 
       if (nextCoverType === 'image' && !nextCoverValue) {
@@ -282,12 +316,31 @@ export function CoverPickerModal({
       ]);
       onClose();
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
       setError(
         err instanceof Error ? err.message : 'Gagal menyimpan perubahan notebook.',
       );
     } finally {
+      if (saveAbortRef.current === controller) {
+        saveAbortRef.current = null;
+      }
       setSaving(false);
     }
+  }
+
+  function handleDialogClose() {
+    saveAbortRef.current?.abort();
+    if (dialogRef.current) {
+      dialogRef.current.returnValue = '';
+    }
+    onClose();
+  }
+
+  function handleCancelOrCloseClick() {
+    saveAbortRef.current?.abort();
+    dialogRef.current?.close();
   }
 
   async function handleDelete() {
@@ -307,29 +360,32 @@ export function CoverPickerModal({
 
   const previewSrc =
     coverType === 'image'
-      ? (pendingWebp?.previewUrl ?? (coverValue.startsWith('http') ? coverValue : null))
+      ? (pendingWebp?.previewUrl ??
+        (coverValue.startsWith('http') || coverValue.startsWith('/api/storage/media')
+          ? coverValue
+          : null))
       : null;
 
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
-      onClose={onClose}
-      closedby={saving || deleting ? 'none' : 'any'}
+      onClose={handleDialogClose}
+      closedby={deleting ? 'none' : 'any'}
       className="m-auto w-[min(92dvw,32rem)] rounded-2xl border border-border bg-card p-0 text-foreground shadow-xl"
     >
       {notebook && (
         <div className="p-5 sm:p-6">
           <div className="flex items-start justify-between gap-4">
-            <h1 id={titleId} className="text-lg font-bold text-foreground">
+            <h2 id={titleId} className="text-lg font-bold text-foreground">
               Kelola Notebook & Sampul
-            </h1>
+            </h2>
             <button
               type="button"
-              onClick={() => dialogRef.current?.close()}
-              disabled={saving || deleting}
+              onClick={handleCancelOrCloseClick}
+              disabled={deleting}
               aria-label="Tutup dialog"
-              className="pressable inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
+              className="pressable inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border bg-card text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-50"
             >
               &times;
             </button>
@@ -397,7 +453,7 @@ export function CoverPickerModal({
                         setCoverValue(preset.id);
                       }}
                       aria-pressed={selected}
-                      className={`pressable inline-flex min-h-9 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
+                      className={`pressable inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium ${
                         selected
                           ? 'border-primary bg-primary/10 text-primary font-semibold'
                           : 'border-border bg-background text-foreground hover:bg-muted'
@@ -434,16 +490,16 @@ export function CoverPickerModal({
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => dialogRef.current?.close()}
-                disabled={saving || deleting}
-                className="pressable inline-flex min-h-9 items-center rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-60"
+                onClick={handleCancelOrCloseClick}
+                disabled={deleting}
+                className="pressable inline-flex min-h-11 items-center rounded-xl border border-border bg-card px-4 py-2 text-xs font-semibold text-foreground hover:bg-muted disabled:opacity-60"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={saving || compressing || deleting}
-                className="pressable inline-flex min-h-9 items-center rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
+                className="pressable inline-flex min-h-11 items-center rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
               >
                 {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
               </button>
@@ -459,7 +515,7 @@ export function CoverPickerModal({
                     type="button"
                     onClick={() => setConfirmingDelete(true)}
                     disabled={saving}
-                    className="pressable shrink-0 rounded-lg border border-error/30 px-3 py-1.5 text-xs font-semibold text-error hover:bg-error/10 disabled:opacity-50"
+                    className="pressable inline-flex min-h-11 shrink-0 items-center rounded-lg border border-error/30 px-3.5 py-2 text-xs font-semibold text-error hover:bg-error/10 disabled:opacity-50"
                   >
                     Hapus Notebook
                   </button>
@@ -472,7 +528,7 @@ export function CoverPickerModal({
                       type="button"
                       onClick={handleDelete}
                       disabled={deleting}
-                      className="pressable rounded-lg bg-error px-3 py-1.5 text-xs font-semibold text-white hover:bg-error/90 disabled:opacity-60"
+                      className="pressable inline-flex min-h-11 items-center rounded-lg bg-error px-3.5 py-2 text-xs font-semibold text-white hover:bg-error/90 disabled:opacity-60"
                     >
                       {deleting ? 'Menghapus...' : 'Ya, Hapus Permanen'}
                     </button>
@@ -481,7 +537,7 @@ export function CoverPickerModal({
                       autoFocus
                       onClick={() => setConfirmingDelete(false)}
                       disabled={deleting}
-                      className="pressable rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
+                      className="pressable inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground hover:bg-muted"
                     >
                       Batal
                     </button>

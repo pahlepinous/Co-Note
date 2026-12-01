@@ -1,7 +1,6 @@
 import { initializeApp, getApps, cert, type App } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
-import { getStorage } from 'firebase-admin/storage';
 
 function initAdminApp(): App {
   const existingApps = getApps();
@@ -21,6 +20,15 @@ function initAdminApp(): App {
     });
   }
 
+  if (
+    process.env.NEXT_PHASE !== 'phase-production-build' &&
+    process.env.NODE_ENV !== 'test'
+  ) {
+    throw new Error(
+      'Firebase Admin credentials (FIREBASE_ADMIN_PROJECT_ID, FIREBASE_ADMIN_CLIENT_EMAIL, FIREBASE_ADMIN_PRIVATE_KEY) wajib dikonfigurasi di runtime.',
+    );
+  }
+
   return initializeApp({
     projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID?.trim() || 'conote-demo',
     ...(storageBucket ? { storageBucket } : {}),
@@ -31,4 +39,3 @@ const adminApp = initAdminApp();
 
 export const adminAuth = getAuth(adminApp);
 export const adminDb = getFirestore(adminApp);
-export const adminStorage = getStorage(adminApp);

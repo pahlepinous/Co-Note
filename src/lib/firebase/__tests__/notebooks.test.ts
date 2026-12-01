@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const {
+  mockAuth,
   mockDb,
   mockTimestamp,
   collectionMock,
   docMock,
-  getDocsMock,
   updateDocMock,
   writeBatchMock,
   batchSetMock,
@@ -24,6 +24,11 @@ const {
   const batchCommit = vi.fn().mockResolvedValue(undefined);
 
   return {
+    mockAuth: {
+      currentUser: {
+        getIdToken: vi.fn().mockResolvedValue('mock-id-token'),
+      },
+    },
     mockDb: dbObj,
     mockTimestamp: tsObj,
     collectionMock: vi.fn((_db: unknown, ...segments: string[]) => ({
@@ -38,7 +43,6 @@ const {
         id: segments[segments.length - 1],
       };
     }),
-    getDocsMock: vi.fn(),
     updateDocMock: vi.fn().mockResolvedValue(undefined),
     batchSetMock: batchSet,
     batchUpdateMock: batchUpdate,
@@ -59,7 +63,6 @@ const {
 vi.mock('firebase/firestore', () => ({
   collection: collectionMock,
   doc: docMock,
-  getDocs: getDocsMock,
   updateDoc: updateDocMock,
   writeBatch: writeBatchMock,
   serverTimestamp: serverTimestampMock,
@@ -68,6 +71,7 @@ vi.mock('firebase/firestore', () => ({
 }));
 
 vi.mock('../config', () => ({
+  auth: mockAuth,
   db: mockDb,
 }));
 
@@ -267,36 +271,30 @@ describe('notebooks service', () => {
   });
 
   describe('deleteNotebook', () => {
-    it('deletes all subcollection documents and the notebook doc', async () => {
-      const subcollections = [
-        'members',
-        'sources',
-        'notes',
-        'notePresence',
-        'aiMessages',
-        'chatMessages',
-      ];
-
-      subcollections.forEach((sub) => {
-        getDocsMock.mockResolvedValueOnce({
-          docs: [{ ref: { path: `notebooks/nb-1/${sub}/doc-1` } }],
-        });
-      });
+    it('calls DELETE /api/notebooks/[id] with Bearer token and throws server error on failure', async () => {
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ ok: true }), { status: 200 }),
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({ error: 'Hanya pemilik notebook yang dapat menghapus notebook ini.' }),
+            { status: 403 },
+          ),
+        );
 
       await deleteNotebook('nb-1');
 
-      expect(getDocsMock).toHaveBeenCalledTimes(subcollections.length);
-      for (const sub of subcollections) {
-        expect(collectionMock).toHaveBeenCalledWith(mockDb, 'notebooks', 'nb-1', sub);
-        expect(batchDeleteMock).toHaveBeenCalledWith({
-          path: `notebooks/nb-1/${sub}/doc-1`,
-        });
-      }
-      expect(batchDeleteMock).toHaveBeenCalledWith({
-        path: 'notebooks/nb-1',
-        id: 'nb-1',
+      expect(fetchSpy).toHaveBeenCalledWith('/api/notebooks/nb-1', {
+        method: 'DELETE',
+        headers: { Authorization: 'Bearer mock-id-token' },
       });
-      expect(batchCommitMock).toHaveBeenCalled();
+
+      await expect(deleteNotebook('nb-1')).rejects.toThrow(
+        'Hanya pemilik notebook yang dapat menghapus notebook ini.',
+      );
+      fetchSpy.mockRestore();
     });
   });
 });

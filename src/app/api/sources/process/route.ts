@@ -1,18 +1,30 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { NextResponse } from 'next/server';
-import { adminDb, adminStorage } from '@/lib/firebase/admin';
+import { AiServiceError } from '@/lib/ai/gemini-client';
+import { adminDb } from '@/lib/firebase/admin';
 import {
-  deductPoints,
-  requireAvailablePoints,
+  refundReservedPoints,
+  reservePoints,
+  settleReservedPoints,
+  type PointReservation,
 } from '@/lib/firebase/admin-points';
 import { verifyAuthToken } from '@/lib/firebase/verify-token';
 import { calculateMediaTranscriptionCost } from '@/lib/points';
 import {
   detectSourceType,
+  estimateMediaDurationSeconds,
   extractSourceFromFile,
   extractSourceFromUrl,
 } from '@/lib/sources/transcribe';
-import { MAX_SOURCE_FILE_SIZE_BYTES } from '@/types';
+import {
+  deleteStorageObjects,
+  downloadStorageObject,
+  isSafeUserTempPath,
+  isValidFirestoreDocId,
+} from '@/lib/supabase/storage';
+import { MAX_SOURCE_FILE_SIZE_BYTES, MAX_SOURCE_FILE_SIZE_MB } from '@/types';
+
+export const maxDuration = 60;
 
 interface ProcessRequestBody {
   notebookId?: unknown;
@@ -27,19 +39,6 @@ interface ProcessRequestBody {
 
 function asTrimmedString(val: unknown): string {
   return typeof val === 'string' ? val.trim() : '';
-}
-
-function isSafeUserTempPath(
-  storagePath: string,
-  notebookId: string,
-  uid: string,
-): boolean {
-  const expectedPrefix = `sources-temp/${notebookId}/${uid}/`;
-  return (
-    storagePath.startsWith(expectedPrefix) &&
-    !storagePath.includes('..') &&
-    storagePath.length > expectedPrefix.length
-  );
 }
 
 export async function POST(req: Request): Promise<NextResponse> {
@@ -59,12 +58,19 @@ export async function POST(req: Request): Promise<NextResponse> {
   }
 
   const notebookId = asTrimmedString(body.notebookId);
+  const rawSourceId = asTrimmedString(body.sourceId);
   const storagePath = asTrimmedString(body.storagePath);
   const rawUrl = asTrimmedString(body.url);
 
-  if (!notebookId) {
+  if (!isValidFirestoreDocId(notebookId)) {
     return NextResponse.json(
-      { error: 'ID notebook wajib diisi.' },
+      { error: 'ID notebook tidak valid.' },
+      { status: 400 },
+    );
+  }
+  if (rawSourceId && !isValidFirestoreDocId(rawSourceId)) {
+    return NextResponse.json(
+      { error: 'ID sumber tidak valid.' },
       { status: 400 },
     );
   }
@@ -93,7 +99,7 @@ export async function POST(req: Request): Promise<NextResponse> {
   }
 
   const sourcesCollection = notebookRef.collection('sources');
-  const sourceId = asTrimmedString(body.sourceId) || sourcesCollection.doc().id;
+  const sourceId = rawSourceId || sourcesCollection.doc().id;
   const sourceRef = sourcesCollection.doc(sourceId);
 
   if (storagePath) {
@@ -107,78 +113,59 @@ export async function POST(req: Request): Promise<NextResponse> {
     const fileName = asTrimmedString(body.fileName) || 'materi';
     const title = asTrimmedString(body.title) || fileName;
     const mimeType = asTrimmedString(body.mimeType) || 'application/octet-stream';
-    const durationSeconds =
+    const clientDuration =
       typeof body.durationSeconds === 'number' &&
       Number.isFinite(body.durationSeconds)
         ? Math.max(0, Math.floor(body.durationSeconds))
         : 0;
 
-    const bucket = adminStorage.bucket();
-    const fileRef = bucket.file(storagePath);
-
+    let reservation: PointReservation | null = null;
     try {
-      const [fileMeta] = await fileRef.getMetadata();
-      const rawSize = Number(fileMeta.size ?? 0);
-      if (rawSize > MAX_SOURCE_FILE_SIZE_BYTES) {
+      const downloaded = await downloadStorageObject(storagePath);
+      if (downloaded.size > MAX_SOURCE_FILE_SIZE_BYTES) {
         return NextResponse.json(
-          { error: 'Ukuran file melebihi batas maksimal 50 MB.' },
+          { error: `Ukuran file melebihi batas maksimal ${MAX_SOURCE_FILE_SIZE_MB} MB.` },
           { status: 413 },
         );
       }
 
       const detectedType = detectSourceType(mimeType, fileName, null);
+      const serverDuration = estimateMediaDurationSeconds(
+        downloaded.buffer,
+        mimeType,
+        fileName,
+      );
+      const effectiveDuration = Math.max(clientDuration, serverDuration ?? 0);
       const transcriptionCost = calculateMediaTranscriptionCost(
         detectedType,
-        durationSeconds,
+        effectiveDuration,
       );
 
       if (transcriptionCost > 0) {
-        const check = await requireAvailablePoints(auth.uid, transcriptionCost);
-        if (!check.ok) {
+        const reserved = await reservePoints(auth.uid, transcriptionCost);
+        if (!reserved.ok) {
           return NextResponse.json(
             {
               error:
                 'Poin tidak mencukupi untuk transkripsi media berdurasi lebih dari 50 menit.',
               code: 'INSUFFICIENT_POINTS',
-              balance: check.balance,
+              balance: reserved.balance,
             },
             { status: 402 },
           );
         }
+        reservation = reserved.reservation;
       }
 
-      const [buffer] = await fileRef.download();
       const extracted = await extractSourceFromFile({
-        buffer,
+        buffer: downloaded.buffer,
         mimeType,
         fileName,
       });
 
-      let pointsUsed = 0;
-      if (transcriptionCost > 0) {
-        const deduction = await deductPoints({
-          uid: auth.uid,
-          amount: transcriptionCost,
-          description: `Transkripsi media (> 50 menit): ${title}`,
-          notebookId,
-        });
-        if (!deduction.ok) {
-          return NextResponse.json(
-            {
-              error:
-                'Poin tidak mencukupi untuk menyelesaikan transkripsi media.',
-              code: 'INSUFFICIENT_POINTS',
-              balance: deduction.balance,
-            },
-            { status: 402 },
-          );
-        }
-        pointsUsed = deduction.deducted;
-      }
-
       const metadata: Record<string, unknown> = { ...extracted.metadata };
-      if (durationSeconds > 0) {
-        metadata.duration = durationSeconds;
+      if (effectiveDuration > 0) {
+        metadata.duration = effectiveDuration;
       }
 
       await sourceRef.set({
@@ -198,6 +185,20 @@ export async function POST(req: Request): Promise<NextResponse> {
         createdAt: FieldValue.serverTimestamp(),
       });
 
+      let pointsUsed = 0;
+      if (reservation) {
+        const activeReservation = reservation;
+        reservation = null;
+        const settled = await settleReservedPoints({
+          uid: auth.uid,
+          reservation: activeReservation,
+          totalAmount: transcriptionCost,
+          description: `Transkripsi media (> 50 menit): ${title}`,
+          notebookId,
+        });
+        pointsUsed = settled.deducted;
+      }
+
       return NextResponse.json(
         {
           ok: true,
@@ -210,13 +211,26 @@ export async function POST(req: Request): Promise<NextResponse> {
         { status: 200, headers: { 'Cache-Control': 'no-store' } },
       );
     } catch (error) {
+      if (reservation) {
+        await refundReservedPoints(auth.uid, reservation);
+      }
       console.error('[POST /api/sources/process] file error:', error);
-      const message =
-        error instanceof Error ? error.message : 'Gagal memproses file sumber.';
-      return NextResponse.json({ error: message }, { status: 422 });
+      if (error instanceof AiServiceError) {
+        return NextResponse.json(
+          {
+            error: error.message,
+            ...(error.code ? { code: error.code } : {}),
+          },
+          { status: error.status },
+        );
+      }
+      return NextResponse.json(
+        { error: 'Gagal memproses file sumber. Pastikan format file valid dan tidak rusak.' },
+        { status: 422 },
+      );
     } finally {
       // Mandatory auto-delete: remove temporary uploaded file from Storage after text extraction
-      await fileRef.delete({ ignoreNotFound: true }).catch((delErr) => {
+      await deleteStorageObjects([storagePath]).catch((delErr) => {
         console.error(
           '[POST /api/sources/process] failed deleting temp file:',
           storagePath,
@@ -263,8 +277,18 @@ export async function POST(req: Request): Promise<NextResponse> {
     );
   } catch (error) {
     console.error('[POST /api/sources/process] url error:', error);
-    const message =
-      error instanceof Error ? error.message : 'URL tidak dapat diakses.';
-    return NextResponse.json({ error: message }, { status: 422 });
+    const rawMsg = error instanceof Error ? error.message : '';
+    const isSafeUrlMsg =
+      rawMsg.startsWith('Format URL') ||
+      rawMsg.startsWith('URL harus') ||
+      rawMsg.startsWith('Alamat ') ||
+      rawMsg.startsWith('Domain URL') ||
+      rawMsg.startsWith('Ukuran halaman web') ||
+      rawMsg.startsWith('Halaman gagal diakses') ||
+      rawMsg.startsWith('Konten teks tidak ditemukan');
+    return NextResponse.json(
+      { error: isSafeUrlMsg ? rawMsg : 'URL tidak dapat diakses atau diproses saat ini.' },
+      { status: 422 },
+    );
   }
 }

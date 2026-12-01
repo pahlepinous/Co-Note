@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useFriends } from '@/hooks/use-friends';
 import { inviteFriendToNotebook } from '@/lib/firebase/notebooks';
+import { getInitials } from '@/lib/text';
 
 export interface InviteModalProps {
   open: boolean;
@@ -12,13 +13,6 @@ export interface InviteModalProps {
   notebookTitle: string;
   currentUid: string;
   memberIds: string[];
-}
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'U';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
 export function InviteModal({
@@ -115,9 +109,9 @@ export function InviteModal({
     >
       <div className="flex items-start justify-between gap-3 border-b border-slate-900/8 px-5 py-4">
         <div className="min-w-0">
-          <h1 id={titleId} className="text-base font-bold text-slate-900">
+          <h2 id={titleId} className="text-base font-bold text-slate-900">
             Undang Teman
-          </h1>
+          </h2>
           <p className="mt-0.5 truncate text-xs text-slate-500">
             Tambahkan kolaborator ke &ldquo;{notebookTitle}&rdquo;
           </p>
@@ -127,7 +121,7 @@ export function InviteModal({
           autoFocus
           onClick={() => dialogRef.current?.close()}
           aria-label="Tutup dialog"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors duration-[160ms] hover:bg-slate-100 hover:text-slate-800 active:scale-[0.97]"
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors duration-[160ms] hover:bg-slate-100 hover:text-slate-800 active:scale-[0.97]"
         >
           <svg
             aria-hidden="true"
@@ -182,7 +176,7 @@ export function InviteModal({
                   className="flex items-center justify-between gap-3 rounded-xl border border-slate-900/8 bg-slate-50/50 px-3 py-2.5"
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
                       {getInitials(friend.displayName)}
                     </div>
                     <div className="min-w-0">
@@ -198,7 +192,7 @@ export function InviteModal({
                     type="button"
                     disabled={busy || invitingUid !== null}
                     onClick={() => handleInvite(friend)}
-                    className="shrink-0 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition-[transform,background-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-indigo-700 active:scale-[0.97] disabled:opacity-60"
+                    className="pressable inline-flex min-h-11 shrink-0 items-center rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-60"
                   >
                     {busy ? 'Mengundang...' : 'Undang'}
                   </button>

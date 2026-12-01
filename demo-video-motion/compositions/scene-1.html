@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=2560, height=1440" />
+    <link rel="stylesheet" href="../shared.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+  </head>
+  <body>
+    <div id="scene-root" data-composition-id="scene-1" data-width="2560" data-height="1440">
+      <div class="scene-container">
+        <div id="m1-kicker" class="kicker">
+          <span class="kicker-dot"></span>
+          <span>CoNote · Ruang Belajar</span>
+        </div>
+        <h1 id="m1-title" class="headline">Catatan menumpuk?</h1>
+        <p id="m1-sub" class="subhead">Satukan PDF, rekaman suara, dan artikel belajar di satu tempat.</p>
+
+        <div class="cards-stage">
+          <div id="m1-card-1" class="source-card">
+            <span class="type-pill pill-pdf" data-layout-ignore>PDF</span>
+            <div class="card-title">Bab-03-Usaha-Energi.pdf</div>
+            <div class="card-meta" data-layout-ignore>12 halaman · Fisika</div>
+          </div>
+          <div id="m1-card-2" class="source-card">
+            <span class="type-pill pill-mp3" data-layout-ignore>AUDIO</span>
+            <div class="card-title">Rekaman-Kelas.mp3</div>
+            <div class="card-meta" data-layout-ignore>24 menit · Penjelasan</div>
+          </div>
+          <div id="m1-card-3" class="source-card">
+            <span class="type-pill pill-url" data-layout-ignore>TAUTAN</span>
+            <div class="card-title">rumusfisika.id/daya</div>
+            <div class="card-meta" data-layout-ignore>Artikel web</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      // Beats @ 120 BPM: 0.0, 0.5, 1.0, 1.5, 2.0, 3.5
+      tl.fromTo('#m1-sub', { opacity: 0.5, y: 16 }, { opacity: 1, y: 0, duration: 0.35, ease: 'power4.out' }, 0.2)
+        .fromTo('#m1-card-1', { opacity: 0, y: 48, scale: 0.92, rotation: -3 }, { opacity: 1, y: 0, scale: 1, rotation: -1.2, duration: 0.4, ease: 'back.out(1.4)' }, 0.5)
+        .fromTo('#m1-card-2', { opacity: 0, y: 48, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: 'back.out(1.4)' }, 1.0)
+        .fromTo('#m1-card-3', { opacity: 0, y: 48, scale: 0.92, rotation: 3 }, { opacity: 1, y: 0, scale: 1, rotation: 1.2, duration: 0.4, ease: 'back.out(1.4)' }, 1.5)
+        .to(['#m1-card-1', '#m1-card-2', '#m1-card-3'], { y: -12, duration: 0.35, ease: 'sine.inOut' }, 2.2)
+        .to(['#m1-card-1', '#m1-card-2', '#m1-card-3'], { y: 0, scale: 0.96, rotation: 0, duration: 0.45, ease: 'power3.inOut' }, 3.3);
+      window.__timelines['scene-1'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

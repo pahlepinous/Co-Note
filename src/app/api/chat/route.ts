@@ -7,16 +7,22 @@ import {
   type ChatHistoryTurn,
   type SourceContextItem,
 } from '@/lib/ai/chat';
+import { AiServiceError } from '@/lib/ai/gemini-client';
 import { adminDb } from '@/lib/firebase/admin';
 import {
-  deductPoints,
-  requireAvailablePoints,
+  refundReservedPoints,
+  reservePoints,
+  settleReservedPoints,
+  type PointReservation,
 } from '@/lib/firebase/admin-points';
 import { verifyAuthToken } from '@/lib/firebase/verify-token';
 import { calculatePromptPointCost } from '@/lib/points';
+import { isValidFirestoreDocId } from '@/lib/supabase/storage';
 import type { Citation, SourceType } from '@/types';
 
-const LOCK_TTL_MS = 90_000;
+export const maxDuration = 60;
+
+const LOCK_TTL_MS = 150_000;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MINUTE_LIMIT = 10;
 const DAILY_LIMIT = 200;
@@ -188,8 +194,8 @@ export async function POST(req: Request): Promise<NextResponse> {
   const notebookId = typeof body.notebookId === 'string' ? body.notebookId.trim() : '';
   const question = typeof body.question === 'string' ? body.question.trim() : '';
 
-  if (!notebookId) {
-    return NextResponse.json({ error: 'ID notebook wajib diisi.' }, { status: 400 });
+  if (!isValidFirestoreDocId(notebookId)) {
+    return NextResponse.json({ error: 'ID notebook tidak valid.' }, { status: 400 });
   }
   if (!question || question.length > 2000) {
     return NextResponse.json(
@@ -260,6 +266,7 @@ export async function POST(req: Request): Promise<NextResponse> {
     );
   }
 
+  let reservation: PointReservation | null = null;
   try {
     const sourcesSnap = await notebookRef.collection('sources').get();
     const readySources: SourceContextItem[] = sourcesSnap.docs
@@ -291,14 +298,45 @@ export async function POST(req: Request): Promise<NextResponse> {
       return NextResponse.json(
         {
           error:
-            'Belum ada sumber belajar aktif. Unggah atau centang minimal 1 sumber di panel kanan terlebih dahulu.',
+            'Belum ada sumber belajar aktif. Unggah atau centang minimal 1 sumber di panel Sumber terlebih dahulu.',
           code: 'NO_ACTIVE_SOURCES',
         },
         { status: 400 },
       );
     }
 
-    const cacheKey = buildChatCacheKey(question, readySources);
+    const rateCheck = await checkAndIncrementRateLimit(auth.uid);
+    if (!rateCheck.allowed) {
+      return NextResponse.json(
+        {
+          error: `Terlalu banyak permintaan. Coba lagi dalam ${rateCheck.retryAfterSeconds} detik.`,
+          code: 'RATE_LIMITED',
+          retryAfterSeconds: rateCheck.retryAfterSeconds,
+        },
+        { status: 429 },
+      );
+    }
+
+    const recentSnap = await notebookRef
+      .collection('aiMessages')
+      .orderBy('createdAt', 'desc')
+      .limit(20)
+      .get();
+
+    const history: ChatHistoryTurn[] = recentSnap.docs
+      .map((d) => d.data())
+      .reverse()
+      .filter(
+        (m) =>
+          (m.role === 'user' || m.role === 'assistant') &&
+          typeof m.content === 'string',
+      )
+      .map((m) => ({
+        role: m.role as 'user' | 'assistant',
+        content: m.content as string,
+      }));
+
+    const cacheKey = buildChatCacheKey(question, readySources, history);
     const cacheRef = notebookRef.collection('aiCache').doc(cacheKey);
     const cacheSnap = await cacheRef.get();
     const cacheData = cacheSnap.data();
@@ -336,48 +374,18 @@ export async function POST(req: Request): Promise<NextResponse> {
       );
     }
 
-    const rateCheck = await checkAndIncrementRateLimit(auth.uid);
-    if (!rateCheck.allowed) {
-      return NextResponse.json(
-        {
-          error: `Terlalu banyak permintaan. Coba lagi dalam ${rateCheck.retryAfterSeconds} detik.`,
-          code: 'RATE_LIMITED',
-          retryAfterSeconds: rateCheck.retryAfterSeconds,
-        },
-        { status: 429 },
-      );
-    }
-
-    const pointCheck = await requireAvailablePoints(auth.uid, 1);
-    if (!pointCheck.ok) {
+    const reserved = await reservePoints(auth.uid, 1);
+    if (!reserved.ok) {
       return NextResponse.json(
         {
           error: 'Saldo poin Anda habis. Top-up atau upgrade Pro untuk melanjutkan.',
           code: 'INSUFFICIENT_POINTS',
-          balance: pointCheck.balance,
+          balance: reserved.balance,
         },
         { status: 402 },
       );
     }
-
-    const recentSnap = await notebookRef
-      .collection('aiMessages')
-      .orderBy('createdAt', 'desc')
-      .limit(6)
-      .get();
-
-    const history: ChatHistoryTurn[] = recentSnap.docs
-      .map((d) => d.data())
-      .reverse()
-      .filter(
-        (m) =>
-          (m.role === 'user' || m.role === 'assistant') &&
-          typeof m.content === 'string',
-      )
-      .map((m) => ({
-        role: m.role as 'user' | 'assistant',
-        content: m.content as string,
-      }));
+    reservation = reserved.reservation;
 
     const aiResult = await generateGroundedAnswer({
       question,
@@ -388,15 +396,17 @@ export async function POST(req: Request): Promise<NextResponse> {
     const rawCost = calculatePromptPointCost(aiResult.totalTokens, {
       cacheHit: false,
     });
-    const settled = await deductPoints({
+    const activeReservation = reservation;
+    reservation = null;
+    const settled = await settleReservedPoints({
       uid: auth.uid,
-      amount: rawCost,
+      reservation: activeReservation,
+      totalAmount: rawCost,
       description: `Tanya AI: ${question.slice(0, 50)}`,
       notebookId,
-      clampToAvailable: true,
     });
 
-    const pointsUsed = settled.ok ? settled.deducted : 0;
+    const pointsUsed = settled.deducted;
 
     await Promise.all([
       cacheRef.set({
@@ -429,12 +439,23 @@ export async function POST(req: Request): Promise<NextResponse> {
       { status: 200, headers: { 'Cache-Control': 'no-store' } },
     );
   } catch (error) {
+    if (reservation) {
+      await refundReservedPoints(auth.uid, reservation);
+    }
     console.error('[POST /api/chat]', error);
-    const message =
-      error instanceof Error
-        ? error.message
-        : 'Terjadi gangguan saat memproses pertanyaan AI.';
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (error instanceof AiServiceError) {
+      return NextResponse.json(
+        {
+          error: error.message,
+          ...(error.code ? { code: error.code } : {}),
+        },
+        { status: error.status },
+      );
+    }
+    return NextResponse.json(
+      { error: 'Terjadi gangguan saat memproses pertanyaan AI.' },
+      { status: 500 },
+    );
   } finally {
     await adminDb
       .runTransaction(async (tx) => {

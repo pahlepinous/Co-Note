@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ChatPanel, type AiTurnLock } from '@/components/chat/ChatPanel';
@@ -8,7 +8,7 @@ import { InviteModal } from '@/components/notebook/invite-modal';
 import { WorkspaceHeader } from '@/components/notebook/workspace-header';
 import { SourcesPanel } from '@/components/sources/SourcesPanel';
 import { SourceUploadModal } from '@/components/sources/SourceUploadModal';
-import { StudioPlaceholder } from '@/components/studio/StudioPlaceholder';
+import { StudioPanel, type StudioLock } from '@/components/studio/StudioPanel';
 import { useAuth } from '@/hooks/use-auth';
 import { useNotebookWorkspace } from '@/hooks/use-notebooks';
 import {
@@ -19,7 +19,7 @@ import {
 import { subscribeNotebookSources } from '@/lib/firebase/sources';
 import type { Notebook, Source } from '@/types';
 
-type MobilePane = 'chat' | 'sources' | 'studio';
+type MobilePane = 'studio' | 'chat' | 'sources';
 
 const STUDIO_STORAGE_KEY = 'conote:studio-collapsed';
 
@@ -31,6 +31,8 @@ export default function NotebookWorkspacePage() {
   const { notebook, members, loading, notFound, error } =
     useNotebookWorkspace(notebookId);
 
+  const mobileTabPrefix = useId();
+  const mobileTabRefs = useRef<Partial<Record<MobilePane, HTMLButtonElement | null>>>({});
   const [studioCollapsed, setStudioCollapsed] = useState(false);
   const [mobilePane, setMobilePane] = useState<MobilePane>('chat');
   const [sources, setSources] = useState<Source[]>([]);
@@ -40,11 +42,13 @@ export default function NotebookWorkspacePage() {
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [prefillAiQuestion, setPrefillAiQuestion] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     try {
-      setStudioCollapsed(localStorage.getItem(STUDIO_STORAGE_KEY) === '1');
+      const saved = localStorage.getItem(STUDIO_STORAGE_KEY);
+      if (saved === '1') setStudioCollapsed(true);
     } catch {
       // Ignore storage access errors
     }
@@ -88,6 +92,15 @@ export default function NotebookWorkspacePage() {
     setHighlightedSourceId(sourceId);
     setMobilePane('sources');
   }
+
+  const handleAskAboutSection = useCallback((question: string) => {
+    setPrefillAiQuestion(question);
+    setMobilePane('chat');
+  }, []);
+
+  const handlePrefillConsumed = useCallback(() => {
+    setPrefillAiQuestion(null);
+  }, []);
 
   if (loading) {
     return (
@@ -136,6 +149,8 @@ export default function NotebookWorkspacePage() {
   ).length;
   const aiLock =
     (notebook as Notebook & { aiLock?: AiTurnLock | null }).aiLock ?? null;
+  const studioLock =
+    (notebook as Notebook & { studioLock?: StudioLock | null }).studioLock ?? null;
 
   return (
     <div className="flex h-[calc(100dvh-3.5rem)] min-h-[520px] flex-col overflow-hidden bg-background">
@@ -169,27 +184,41 @@ export default function NotebookWorkspacePage() {
       <div
         role="tablist"
         aria-label="Panel ruang kerja mobile"
-        className="flex shrink-0 border-b border-border bg-card px-3 py-1.5 lg:hidden"
+        className="flex shrink-0 border-b border-border bg-card px-3 py-1 lg:hidden"
       >
         {(
           [
+            { id: 'studio', label: 'Studio' },
             { id: 'chat', label: 'Diskusi' },
             { id: 'sources', label: `Sumber (${sources.length})` },
-            { id: 'studio', label: 'Studio' },
           ] as const
-        ).map((pane) => {
+        ).map((pane, idx, list) => {
           const selected = mobilePane === pane.id;
           return (
             <button
               key={pane.id}
+              ref={(el) => {
+                mobileTabRefs.current[pane.id] = el;
+              }}
+              id={`${mobileTabPrefix}-tab-${pane.id}`}
               type="button"
               role="tab"
               aria-selected={selected}
+              aria-controls={`${mobileTabPrefix}-panel-${pane.id}`}
+              tabIndex={selected ? 0 : -1}
               onClick={() => setMobilePane(pane.id)}
-              className={`pressable flex-1 rounded-lg border-b-2 px-2 py-1.5 text-xs font-semibold ${
+              onKeyDown={(e: KeyboardEvent<HTMLButtonElement>) => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                e.preventDefault();
+                const offset = e.key === 'ArrowRight' ? 1 : -1;
+                const next = list[(idx + offset + list.length) % list.length].id;
+                setMobilePane(next);
+                mobileTabRefs.current[next]?.focus();
+              }}
+              className={`pressable min-h-11 flex-1 rounded-lg px-2 py-2 text-xs font-semibold ${
                 selected
-                  ? 'border-primary bg-primary/10 text-primary'
-                  : 'border-transparent text-muted-foreground hover:text-foreground'
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {pane.label}
@@ -201,19 +230,30 @@ export default function NotebookWorkspacePage() {
       {/* 3-Column Adaptive Workspace */}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div
+          id={`${mobileTabPrefix}-panel-studio`}
           className={
             mobilePane === 'studio'
               ? 'flex flex-1 min-h-0 flex-col lg:flex-none'
               : 'hidden lg:flex lg:flex-none lg:min-h-0'
           }
         >
-          <StudioPlaceholder
-            collapsed={mobilePane === 'studio' ? false : studioCollapsed}
+          <StudioPanel
+            notebookId={notebook.id}
+            notebookTitle={notebook.title}
+            currentUid={user.uid}
+            notebookOwnerId={notebook.ownerId}
+            collapsed={studioCollapsed}
             onToggle={toggleStudio}
+            selectedSourceCount={selectedSourceCount}
+            studioLock={studioLock}
+            getIdToken={getIdToken}
+            onAskAboutSection={handleAskAboutSection}
+            onOpenUpload={() => setUploadOpen(true)}
           />
         </div>
 
         <div
+          id={`${mobileTabPrefix}-panel-chat`}
           className={
             mobilePane === 'chat'
               ? 'flex flex-1 min-h-0 min-w-0 flex-col'
@@ -230,6 +270,8 @@ export default function NotebookWorkspacePage() {
             members={members}
             aiLock={aiLock}
             selectedSourceCount={selectedSourceCount}
+            prefillQuestion={prefillAiQuestion}
+            onPrefillConsumed={handlePrefillConsumed}
             getIdToken={getIdToken}
             onHighlightSource={handleHighlightSource}
             onOpenUpload={() => setUploadOpen(true)}
@@ -237,6 +279,7 @@ export default function NotebookWorkspacePage() {
         </div>
 
         <div
+          id={`${mobileTabPrefix}-panel-sources`}
           className={
             mobilePane === 'sources'
               ? 'flex flex-1 min-h-0 flex-col lg:w-[300px] lg:flex-none lg:border-l lg:border-border'

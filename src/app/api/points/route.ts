@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase/admin';
-import { ensureFreshDailyPoints, timestampToMs } from '@/lib/firebase/admin-points';
+import { getPointBalanceWithDemoStatus, timestampToMs } from '@/lib/firebase/admin-points';
 import { verifyAuthToken } from '@/lib/firebase/verify-token';
 import type { PointTransactionType } from '@/types';
 
@@ -16,6 +16,35 @@ interface PointTransactionDto {
 }
 
 const RECENT_TRANSACTION_LIMIT = 20;
+const FALLBACK_TRANSACTION_SCAN_LIMIT = 100;
+
+function isMissingIndexError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const record = error as { code?: unknown; message?: unknown };
+  if (record.code === 9 || record.code === 'failed-precondition') {
+    return true;
+  }
+  return (
+    typeof record.message === 'string' &&
+    (record.message.includes('FAILED_PRECONDITION') ||
+      record.message.includes('requires an index'))
+  );
+}
+
+async function fetchRecentTransactions(uid: string) {
+  const baseQuery = adminDb.collection('pointTransactions').where('uid', '==', uid);
+  try {
+    return await baseQuery
+      .orderBy('createdAt', 'desc')
+      .limit(RECENT_TRANSACTION_LIMIT)
+      .get();
+  } catch (error) {
+    if (!isMissingIndexError(error)) {
+      throw error;
+    }
+    return await baseQuery.limit(FALLBACK_TRANSACTION_SCAN_LIMIT).get();
+  }
+}
 
 function isValidTransactionType(value: unknown): value is PointTransactionType {
   return (
@@ -37,11 +66,8 @@ export async function GET(req: Request): Promise<NextResponse> {
   }
 
   try {
-    const balance = await ensureFreshDailyPoints(auth.uid);
-    const snap = await adminDb
-      .collection('pointTransactions')
-      .where('uid', '==', auth.uid)
-      .get();
+    const { balance, demoPurchaseUsed } = await getPointBalanceWithDemoStatus(auth.uid);
+    const snap = await fetchRecentTransactions(auth.uid);
 
     const transactions: PointTransactionDto[] = snap.docs
       .map((docSnap) => {
@@ -65,7 +91,14 @@ export async function GET(req: Request): Promise<NextResponse> {
       .slice(0, RECENT_TRANSACTION_LIMIT);
 
     return NextResponse.json(
-      { balance, transactions },
+      {
+        balance,
+        transactions,
+        demoBilling: {
+          enabled: process.env.ENABLE_DEMO_BILLING === 'true',
+          used: demoPurchaseUsed,
+        },
+      },
       { status: 200, headers: { 'Cache-Control': 'no-store' } }
     );
   } catch (error) {

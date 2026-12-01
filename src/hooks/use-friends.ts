@@ -3,14 +3,12 @@
 import { useEffect, useState } from 'react';
 import {
   collection,
-  doc,
-  getDoc,
   onSnapshot,
   query,
   where,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
-import type { FriendEntry, Friendship, UserProfile } from '@/types';
+import type { FriendEntry, Friendship } from '@/types';
 
 export interface PendingFriendRequest extends Friendship {
   senderName: string;
@@ -90,50 +88,24 @@ export function useFriends(uid: string | null | undefined): UseFriendsResult {
 
     const unsubscribeRequests = onSnapshot(
       requestsQuery,
-      async (snapshot) => {
+      (snapshot) => {
         if (cancelled) return;
         const baseRequests: Friendship[] = snapshot.docs.map((d) => ({
           ...(d.data() as Omit<Friendship, 'id'>),
           id: d.id,
         }));
 
-        try {
-          const enriched = await Promise.all(
-            baseRequests.map(async (req): Promise<PendingFriendRequest> => {
-              try {
-                const userSnap = await getDoc(doc(db, 'users', req.fromUid));
-                if (userSnap.exists()) {
-                  const profile = userSnap.data() as Partial<UserProfile>;
-                  return {
-                    ...req,
-                    senderName:
-                      profile.displayName ||
-                      profile.email?.split('@')[0] ||
-                      'Pengguna',
-                    senderEmail: profile.email ?? null,
-                    senderAvatarUrl: profile.avatarUrl ?? profile.photoURL ?? null,
-                  };
-                }
-              } catch {
-                // Fallback to basic display when sender profile is unreadable
-              }
-              return {
-                ...req,
-                senderName: 'Pengguna',
-                senderEmail: null,
-                senderAvatarUrl: null,
-              };
-            }),
-          );
+        const enriched: PendingFriendRequest[] = baseRequests.map((req) => ({
+          ...req,
+          senderName: req.fromDisplayName || 'Pengguna',
+          senderEmail: null,
+          senderAvatarUrl: req.fromAvatarUrl ?? null,
+        }));
 
-          if (!cancelled) {
-            setPendingRequests(enriched);
-          }
-        } finally {
-          if (!cancelled) {
-            requestsReady = true;
-            markReady();
-          }
+        if (!cancelled) {
+          setPendingRequests(enriched);
+          requestsReady = true;
+          markReady();
         }
       },
       () => {

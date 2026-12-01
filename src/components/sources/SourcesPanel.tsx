@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { deleteSource, toggleSourceSelection } from '@/lib/firebase/sources';
-import type { Source, SourceStatus, SourceType } from '@/types';
+import {
+  MAX_SOURCE_FILE_SIZE_MB,
+  type Source,
+  type SourceStatus,
+  type SourceType,
+} from '@/types';
 
 export interface SourcesPanelProps {
   notebookId: string;
@@ -50,7 +55,9 @@ export function SourcesPanel({
   onOpenUpload,
 }: SourcesPanelProps) {
   const itemRefs = useRef<Record<string, HTMLLIElement | null>>({});
+  const deleteTriggerRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -89,6 +96,7 @@ export function SourcesPanel({
     setActionError(null);
     try {
       await deleteSource(notebookId, source.id);
+      setConfirmDeleteId(null);
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : 'Gagal menghapus sumber.',
@@ -113,7 +121,7 @@ export function SourcesPanel({
         <button
           type="button"
           onClick={onOpenUpload}
-          className="pressable inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+          className="pressable inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
         >
           <span aria-hidden="true">+</span>
           <span>Tambah</span>
@@ -144,23 +152,23 @@ export function SourcesPanel({
             ))}
           </div>
         ) : sources.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-border bg-background px-4 py-8 text-center">
+          <div className="px-4 py-8 text-center">
             <p className="text-sm font-semibold text-foreground">
               Belum ada sumber
             </p>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              Unggah PDF, DOCX, audio/video, atau URL (maks. 50 MB). Sistem menyimpan teks saja agar ruang tetap hemat.
+              Unggah PDF, DOCX, audio/video, atau URL (maks. {MAX_SOURCE_FILE_SIZE_MB} MB). Sistem menyimpan teks saja agar ruang tetap hemat.
             </p>
             <button
               type="button"
               onClick={onOpenUpload}
-              className="pressable mt-4 inline-flex min-h-9 items-center rounded-xl bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+              className="pressable mt-4 inline-flex min-h-11 items-center rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
             >
               + Tambah Sumber Pertama
             </button>
           </div>
         ) : (
-          <ul className="space-y-2.5">
+          <ul className="divide-y divide-border/50">
             {sources.map((source) => {
               const typeMeta = TYPE_BADGE[source.type] ?? TYPE_BADGE.text;
               const statusMeta = STATUS_BADGE[source.status] ?? STATUS_BADGE.ready;
@@ -175,22 +183,27 @@ export function SourcesPanel({
                   ref={(el) => {
                     itemRefs.current[source.id] = el;
                   }}
-                  className={`rounded-xl border p-3 transition-colors duration-[160ms] ${
+                  className={`surface-reveal my-1 rounded-xl p-2.5 ${
                     isHighlighted
-                      ? 'border-primary bg-primary/5 ring-2 ring-primary/20'
-                      : 'border-border bg-background/70'
+                      ? '!border-primary bg-primary/5 ring-2 ring-primary/20'
+                      : 'hover:bg-background/80'
                   }`}
                 >
-                  <div className="flex items-start gap-2.5">
-                    <input
-                      id={checkboxId}
-                      type="checkbox"
-                      checked={isSelected}
-                      disabled={isBusy || source.status !== 'ready'}
-                      onChange={(e) => void handleToggle(source, e.target.checked)}
-                      style={{ accentColor: 'var(--primary)' }}
-                      className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-border"
-                    />
+                  <div className="flex items-start gap-1.5">
+                    <label
+                      htmlFor={checkboxId}
+                      className="-my-2 -ml-2 inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-lg"
+                    >
+                      <input
+                        id={checkboxId}
+                        type="checkbox"
+                        checked={isSelected}
+                        disabled={isBusy || source.status !== 'ready'}
+                        onChange={(e) => void handleToggle(source, e.target.checked)}
+                        style={{ accentColor: 'var(--primary)' }}
+                        className="h-5 w-5 cursor-pointer rounded border-border"
+                      />
+                    </label>
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
@@ -209,15 +222,58 @@ export function SourcesPanel({
                           </span>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => void handleDelete(source)}
-                          disabled={isBusy}
-                          aria-label={`Hapus sumber ${source.title}`}
-                          className="pressable rounded px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground hover:bg-error/10 hover:text-error disabled:opacity-50"
-                        >
-                          Hapus
-                        </button>
+                        {confirmDeleteId === source.id ? (
+                          <div
+                            className="-my-1 flex flex-wrap items-center gap-1"
+                            onKeyDown={(e) => {
+                              if (e.key === 'Escape') {
+                                e.stopPropagation();
+                                const targetId = source.id;
+                                setConfirmDeleteId(null);
+                                requestAnimationFrame(() =>
+                                  deleteTriggerRefs.current[targetId]?.focus(),
+                                );
+                              }
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => void handleDelete(source)}
+                              disabled={isBusy}
+                              aria-label={`Konfirmasi hapus ${source.title}`}
+                              className="pressable inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-error px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-error/90 disabled:opacity-50"
+                            >
+                              {isBusy ? '...' : 'Ya'}
+                            </button>
+                            <button
+                              type="button"
+                              autoFocus
+                              onClick={() => {
+                                setConfirmDeleteId(null);
+                                requestAnimationFrame(() =>
+                                  deleteTriggerRefs.current[source.id]?.focus(),
+                                );
+                              }}
+                              disabled={isBusy}
+                              className="pressable inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-muted disabled:opacity-50"
+                            >
+                              Batal
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            ref={(el) => {
+                              deleteTriggerRefs.current[source.id] = el;
+                            }}
+                            type="button"
+                            onClick={() => setConfirmDeleteId(source.id)}
+                            disabled={isBusy}
+                            aria-label={`Hapus sumber ${source.title}`}
+                            className="pressable -my-2 inline-flex min-h-11 min-w-11 items-center justify-center rounded px-2.5 py-1 text-[11px] font-medium text-muted-foreground hover:bg-error/10 hover:text-error disabled:opacity-50"
+                          >
+                            Hapus
+                          </button>
+                        )}
                       </div>
 
                       <label
@@ -240,6 +296,24 @@ export function SourcesPanel({
                           .filter(Boolean)
                           .join(' · ')}
                       </p>
+
+                      {source.status === 'error' && (
+                        <div
+                          role="alert"
+                          className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-error/30 bg-error/10 px-2.5 py-1.5 text-[11px] font-medium text-error"
+                        >
+                          <span className="min-w-0 wrap-anywhere">
+                            {source.errorMessage || 'Gagal memproses sumber.'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={onOpenUpload}
+                            className="pressable inline-flex min-h-11 items-center rounded-md border border-error/30 bg-card px-2.5 py-1 text-[11px] font-semibold text-error hover:bg-error/5"
+                          >
+                            Unggah Ulang
+                          </button>
+                        </div>
+                      )}
 
                       {source.content && (
                         <details className="mt-2">

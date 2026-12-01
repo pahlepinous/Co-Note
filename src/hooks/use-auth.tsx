@@ -14,6 +14,7 @@ import {
   isRegistrationPending,
   signOut as firebaseSignOut,
   upsertUserDoc,
+  waitForRegistration,
 } from '@/lib/firebase/auth';
 
 export interface AuthContextValue {
@@ -33,17 +34,28 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+    let active = true;
+    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      if (nextUser) {
+        try {
+          if (isRegistrationPending(nextUser.email)) {
+            await waitForRegistration(nextUser.email);
+          } else {
+            await upsertUserDoc(nextUser);
+          }
+        } catch (err) {
+          console.error('Failed to sync user profile:', err);
+        }
+      }
+      if (!active) return;
       setUser(nextUser);
       setLoading(false);
-      if (nextUser && !isRegistrationPending(nextUser.email)) {
-        void upsertUserDoc(nextUser).catch((err) =>
-          console.error('Failed to sync user profile:', err),
-        );
-      }
     });
 
-    return () => unsubscribe();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   const signOut = useCallback(async () => {

@@ -29,6 +29,14 @@ export type PointTransactionType =
 
 export type PointPackageId = 'topup_100' | 'topup_500' | 'pro_monthly';
 
+export interface FriendSearchUser {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL: string | null;
+  avatarUrl: string | null;
+}
+
 export type FriendshipStatus = 'pending' | 'accepted' | 'rejected';
 
 export interface Friendship {
@@ -36,6 +44,8 @@ export interface Friendship {
   fromUid: string;
   toUid: string;
   status: FriendshipStatus;
+  fromDisplayName?: string;
+  fromAvatarUrl?: string | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -57,7 +67,20 @@ export type NotebookCoverPreset =
 export type NotebookCoverType = 'preset' | 'image';
 
 export const MAX_COVER_IMAGE_SIZE_BYTES = 2 * 1024 * 1024;
-export const MAX_SOURCE_FILE_SIZE_BYTES = 50 * 1024 * 1024;
+export const MAX_SOURCE_FILE_SIZE_MB = 10;
+export const MAX_SOURCE_FILE_SIZE_BYTES = MAX_SOURCE_FILE_SIZE_MB * 1024 * 1024;
+export const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+export const ALLOWED_AVATAR_MIME_TYPES: ReadonlySet<string> = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+export const ALLOWED_COVER_MIME_TYPES: ReadonlySet<string> = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
 
 export interface Notebook {
   id: string;
@@ -139,5 +162,50 @@ export interface ChatMessage {
   senderId: string;
   senderName: string;
   senderAvatar: string | null;
+  createdAt: Timestamp;
+}
+
+export type StudioOutputType = 'summary' | 'audio';
+
+export interface StudioDialogueTurn {
+  speaker: string;
+  style?: string;
+  text: string;
+  startRatio: number;
+  endRatio: number;
+}
+
+export interface StudioSummaryGlossaryItem {
+  term: string;
+  definition: string;
+}
+
+export interface StudioSummaryQuizItem {
+  question: string;
+  answer: string;
+}
+
+export interface StudioSummaryContent {
+  title: string;
+  overview: string;
+  keyPoints: string[];
+  glossary: StudioSummaryGlossaryItem[];
+  quiz: StudioSummaryQuizItem[];
+}
+
+export interface StudioOutput {
+  id: string;
+  type: StudioOutputType;
+  title: string;
+  sourceIds: string[];
+  sourceTitles: string[];
+  sourceSignature: string;
+  summary?: StudioSummaryContent;
+  dialogue?: StudioDialogueTurn[];
+  audioPath?: string | null;
+  audioUrl?: string | null;
+  pointsUsed: number;
+  createdBy: string;
+  createdByName: string;
   createdAt: Timestamp;
 }

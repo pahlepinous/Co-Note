@@ -10,12 +10,24 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db } from './config';
+import { markUserOffline } from './presence';
 import { FREE_DAILY_POINTS } from '../points';
 
-const pendingRegistrations = new Set<string>();
+const pendingRegistrations = new Map<string, Promise<void>>();
 
 export function isRegistrationPending(email: string | null | undefined): boolean {
   return Boolean(email && pendingRegistrations.has(email.trim().toLowerCase()));
+}
+
+/** Waits for an active email registration flow to finish updateProfile + upsertUserDoc. */
+export async function waitForRegistration(
+  email: string | null | undefined,
+): Promise<void> {
+  if (!email) return;
+  const pending = pendingRegistrations.get(email.trim().toLowerCase());
+  if (pending) {
+    await pending.catch(() => undefined);
+  }
 }
 
 export async function upsertUserDoc(
@@ -35,12 +47,11 @@ export async function upsertUserDoc(
   if (!snap.exists()) {
     await setDoc(userRef, {
       uid: user.uid,
-      email: user.email ?? '',
+      email: (user.email ?? '').trim().toLowerCase(),
       displayName: fallbackName,
       photoURL: user.photoURL ?? null,
       avatarUrl: user.photoURL ?? null,
       bio: '',
-      status: 'online',
       createdAt: now,
       lastLoginAt: now,
       lastSeenAt: now,
@@ -56,12 +67,10 @@ export async function upsertUserDoc(
   await setDoc(
     userRef,
     {
-      email: user.email ?? existing?.email ?? '',
       displayName: trimmedOverride || existing?.displayName || fallbackName,
       photoURL: user.photoURL ?? existing?.photoURL ?? null,
       lastLoginAt: now,
       lastSeenAt: now,
-      status: 'online',
     },
     { merge: true },
   );
@@ -81,7 +90,11 @@ export async function registerWithEmail(
 ): Promise<UserCredential> {
   const trimmedName = displayName.trim();
   const normalizedEmail = email.trim().toLowerCase();
-  pendingRegistrations.add(normalizedEmail);
+  let resolvePending!: () => void;
+  const pendingPromise = new Promise<void>((resolve) => {
+    resolvePending = resolve;
+  });
+  pendingRegistrations.set(normalizedEmail, pendingPromise);
   try {
     const credential = await createUserWithEmailAndPassword(auth, email, password);
     if (trimmedName) {
@@ -91,6 +104,7 @@ export async function registerWithEmail(
     return credential;
   } finally {
     pendingRegistrations.delete(normalizedEmail);
+    resolvePending();
   }
 }
 
@@ -102,6 +116,10 @@ export async function signInWithGoogle(): Promise<UserCredential> {
 }
 
 export async function signOut(): Promise<void> {
+  const currentUid = auth.currentUser?.uid;
+  if (currentUid) {
+    await markUserOffline(currentUid);
+  }
   await firebaseSignOut(auth);
 }
 
@@ -116,6 +134,16 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   'auth/cancelled-popup-request': 'Permintaan masuk Google dibatalkan.',
   'auth/network-request-failed': 'Koneksi internet bermasalah. Periksa jaringan kamu.',
   'auth/too-many-requests': 'Terlalu banyak percobaan. Tunggu beberapa saat lalu coba lagi.',
+  'auth/operation-not-allowed':
+    'Metode masuk dengan email dan kata sandi belum diaktifkan di server.',
+  'auth/unauthorized-domain':
+    'Domain aplikasi ini belum diizinkan untuk autentikasi.',
+  'auth/popup-blocked':
+    'Pop-up masuk Google diblokir browser. Izinkan pop-up lalu coba lagi.',
+  'auth/account-exists-with-different-credential':
+    'Email ini sudah terdaftar dengan metode masuk lain. Gunakan metode sebelumnya.',
+  'permission-denied':
+    'Gagal menyimpan profil pengguna ke database karena izin akses ditolak.',
 };
 
 export function getAuthErrorMessage(error: unknown): string {

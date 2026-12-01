@@ -2,12 +2,13 @@
 
 import {
   useEffect, useId, useMemo, useRef, useState,
-  type FormEvent, type KeyboardEvent, type ReactNode, type RefObject,
+  type FormEvent, type KeyboardEvent, type RefObject,
 } from 'react';
 import Link from 'next/link';
 import { addDoc, collection, onSnapshot, orderBy, query, serverTimestamp } from 'firebase/firestore';
+import { renderFormattedAiAnswer } from '@/components/chat/format-ai-answer';
 import { db } from '@/lib/firebase/config';
-import type { AiMessage, ChatMessage, Citation, NotebookMember } from '@/types';
+import type { AiMessage, ChatMessage, NotebookMember } from '@/types';
 
 type ChatTab = 'ai' | 'member';
 
@@ -31,6 +32,8 @@ export interface ChatPanelProps {
   members: NotebookMember[];
   aiLock: AiTurnLock | null;
   selectedSourceCount: number;
+  prefillQuestion?: string | null;
+  onPrefillConsumed?: () => void;
   getIdToken: () => Promise<string>;
   onHighlightSource: (sourceId: string) => void;
   onOpenUpload: () => void;
@@ -48,8 +51,9 @@ function AvatarBadge({ name, avatarUrl }: { name: string; avatarUrl?: string | n
   );
 }
 
-interface ChatComposerProps {
+export interface ChatComposerProps {
   formRef: RefObject<HTMLFormElement | null>;
+  inputRef?: RefObject<HTMLTextAreaElement | null>;
   label: string;
   value: string;
   placeholder: string;
@@ -60,7 +64,7 @@ interface ChatComposerProps {
 }
 
 function ChatComposer({
-  formRef, label, value, placeholder, disabled, maxLength, onChange, onSubmit,
+  formRef, inputRef, label, value, placeholder, disabled, maxLength, onChange, onSubmit,
 }: ChatComposerProps) {
   const inputId = useId();
 
@@ -76,6 +80,7 @@ function ChatComposer({
       <label htmlFor={inputId} className="visually-hidden">{label}</label>
       <div className="flex items-end gap-2">
         <textarea
+          ref={inputRef}
           id={inputId}
           value={value}
           disabled={disabled}
@@ -102,49 +107,36 @@ function ChatComposer({
   );
 }
 
-function renderAnswerWithCitations(
-  content: string,
-  citations: Citation[],
-  onHighlightSource: (sourceId: string) => void,
-): ReactNode {
-  if (citations.length === 0) return content;
-
-  return content.split(/(\[\d+\])/g).map((part, idx) => {
-    const match = /^\[(\d+)\]$/.exec(part);
-    if (!match) return part;
-    const citation = citations[Number(match[1]) - 1] ?? citations[0];
-    if (!citation) return part;
-
-    return (
-      <button
-        key={`${part}-${idx}`}
-        type="button"
-        onClick={() => onHighlightSource(citation.sourceId)}
-        title={`Lihat sumber: ${citation.sourceTitle}`}
-        className="pressable mx-0.5 inline-flex items-center rounded bg-primary/10 px-1.5 py-0.5 font-mono text-xs font-semibold text-primary hover:bg-primary/20"
-      >
-        {part}
-      </button>
-    );
-  });
-}
-
 export function ChatPanel({
   notebookId,
   currentUser,
   members,
   aiLock,
   selectedSourceCount,
+  prefillQuestion,
+  onPrefillConsumed,
   getIdToken,
   onHighlightSource,
   onOpenUpload,
 }: ChatPanelProps) {
   const aiFormRef = useRef<HTMLFormElement>(null);
+  const aiInputRef = useRef<HTMLTextAreaElement>(null);
   const memberFormRef = useRef<HTMLFormElement>(null);
   const aiEndRef = useRef<HTMLDivElement>(null);
   const memberEndRef = useRef<HTMLDivElement>(null);
   const aiTabRef = useRef<HTMLButtonElement>(null);
   const memberTabRef = useRef<HTMLButtonElement>(null);
+  const aiAbortRef = useRef<AbortController | null>(null);
+  const aiTabId = useId();
+
+  useEffect(() => {
+    return () => {
+      aiAbortRef.current?.abort();
+    };
+  }, []);
+  const memberTabId = useId();
+  const aiPanelId = `${aiTabId}-panel`;
+  const memberPanelId = `${memberTabId}-panel`;
 
   const [activeTab, setActiveTab] = useState<ChatTab>('ai');
   const [aiMessages, setAiMessages] = useState<AiMessageItem[]>([]);
@@ -160,6 +152,14 @@ export function ChatPanel({
   const [needsPoints, setNeedsPoints] = useState(false);
   const [memberError, setMemberError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!prefillQuestion) return;
+    setActiveTab('ai');
+    setAiPrompt(prefillQuestion);
+    onPrefillConsumed?.();
+    requestAnimationFrame(() => aiInputRef.current?.focus());
+  }, [prefillQuestion, onPrefillConsumed]);
 
   const memberMap = useMemo(() => {
     const map = new Map<string, NotebookMember>();
@@ -225,10 +225,19 @@ export function ChatPanel({
     event.preventDefault();
     const question = aiPrompt.trim();
     if (!question || aiLockedOrBusy) return;
+    if (selectedSourceCount === 0) {
+      setAiError(
+        'Belum ada sumber belajar aktif. Unggah atau centang minimal 1 sumber di panel Sumber terlebih dahulu.',
+      );
+      return;
+    }
 
     setSendingAi(true);
     setAiError(null);
     setNeedsPoints(false);
+    aiAbortRef.current?.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
 
     try {
       const token = await getIdToken();
@@ -236,6 +245,7 @@ export function ChatPanel({
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ notebookId, question }),
+        signal: controller.signal,
       });
 
       const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
@@ -249,8 +259,14 @@ export function ChatPanel({
       setAiPrompt('');
       window.dispatchEvent(new Event('conote:points-updated'));
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
       setAiError(err instanceof Error ? err.message : 'Gagal mengirim pertanyaan AI.');
     } finally {
+      if (aiAbortRef.current === controller) {
+        aiAbortRef.current = null;
+      }
       setSendingAi(false);
     }
   }
@@ -281,28 +297,30 @@ export function ChatPanel({
   return (
     <section aria-label="Ruang diskusi notebook" className="flex h-full min-h-0 min-w-0 flex-col bg-background">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2.5">
-        <div role="tablist" aria-label="Mode percakapan" className="inline-flex rounded-xl border border-border bg-muted p-0.5">
+        <div role="tablist" aria-label="Mode percakapan" className="inline-flex rounded-xl bg-muted/80 p-1">
           {(
             [
-              { id: 'ai', label: 'Tanya AI', ref: aiTabRef },
-              { id: 'member', label: 'Chat Anggota', ref: memberTabRef },
+              { id: 'ai', domId: aiTabId, panelId: aiPanelId, label: 'Tanya AI', ref: aiTabRef },
+              { id: 'member', domId: memberTabId, panelId: memberPanelId, label: 'Chat Anggota', ref: memberTabRef },
             ] as const
           ).map((tab) => {
             const selected = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
+                id={tab.domId}
                 ref={tab.ref}
                 type="button"
                 role="tab"
                 aria-selected={selected}
+                aria-controls={tab.panelId}
                 tabIndex={selected ? 0 : -1}
                 onClick={() => setActiveTab(tab.id)}
                 onKeyDown={handleTabKeyDown}
-                className={`pressable rounded-lg border-b-2 px-3.5 py-1.5 text-xs font-semibold ${
+                className={`pressable min-h-11 rounded-lg px-3.5 py-1.5 text-xs font-semibold ${
                   selected
-                    ? 'border-primary bg-card text-primary shadow-xs'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
+                    ? 'bg-card text-primary shadow-xs'
+                    : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
                 {tab.label}
@@ -311,12 +329,12 @@ export function ChatPanel({
           })}
         </div>
 
-        <span className="text-[11px] text-muted-foreground font-mono tabular-nums">
+        <span className="text-xs text-muted-foreground font-mono tabular-nums">
           {activeTab === 'ai' ? `${selectedSourceCount} sumber aktif` : `${members.length} anggota`}
         </span>
       </div>
 
-      <div role="tabpanel" hidden={activeTab !== 'ai'} className="flex-1 min-h-0">
+      <div id={aiPanelId} role="tabpanel" aria-labelledby={aiTabId} hidden={activeTab !== 'ai'} className="flex-1 min-h-0">
         <div className="flex h-full min-h-0 flex-col">
           <div className="flex-1 space-y-4 overflow-y-auto p-4">
             {aiLoading ? (
@@ -329,11 +347,11 @@ export function ChatPanel({
                 <p className="text-sm font-semibold text-foreground">Mulai tanya jawab berbasis sumber</p>
                 <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
                   {selectedSourceCount > 0
-                    ? 'Tanyakan konsep, ringkasan, atau latihan soal dari sumber tercentang di panel kanan.'
+                    ? 'Tanyakan konsep, ringkasan, atau latihan soal dari sumber tercentang di panel Sumber. Pertanyaan di luar sumber tetap dihitung sebagai panggilan AI.'
                     : 'Belum ada sumber belajar aktif. Unggah materi atau tautan terlebih dahulu.'}
                 </p>
                 {selectedSourceCount === 0 && (
-                  <button type="button" onClick={onOpenUpload} className="pressable mt-4 inline-flex min-h-9 items-center rounded-xl bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90">
+                  <button type="button" onClick={onOpenUpload} className="pressable mt-4 inline-flex min-h-11 items-center rounded-xl bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground hover:bg-primary/90">
                     + Tambah Sumber
                   </button>
                 )}
@@ -360,8 +378,8 @@ export function ChatPanel({
                 const citations = Array.isArray(msg.citations) ? msg.citations : [];
                 return (
                   <div key={msg.id} className="max-w-[92%] rounded-2xl rounded-tl-sm border border-border bg-card p-4 text-sm leading-relaxed text-foreground shadow-2xs">
-                    <div className="whitespace-pre-wrap wrap-anywhere">
-                      {renderAnswerWithCitations(msg.content, citations, onHighlightSource)}
+                    <div className="wrap-anywhere">
+                      {renderFormattedAiAnswer(msg.content, citations, onHighlightSource)}
                     </div>
                     {citations.length > 0 && (
                       <div className="mt-3 flex flex-wrap gap-1.5">
@@ -413,6 +431,7 @@ export function ChatPanel({
 
           <ChatComposer
             formRef={aiFormRef}
+            inputRef={aiInputRef}
             label="Tanyakan sesuatu ke AI berdasarkan sumber terpilih"
             value={aiPrompt}
             disabled={aiLockedOrBusy}
@@ -424,7 +443,7 @@ export function ChatPanel({
         </div>
       </div>
 
-      <div role="tabpanel" hidden={activeTab !== 'member'} className="flex-1 min-h-0">
+      <div id={memberPanelId} role="tabpanel" aria-labelledby={memberTabId} hidden={activeTab !== 'member'} className="flex-1 min-h-0">
         <div className="flex h-full min-h-0 flex-col">
           <div className="flex-1 space-y-3 overflow-y-auto p-4">
             {chatLoading ? (
@@ -433,7 +452,7 @@ export function ChatPanel({
                 <div className="ml-auto h-12 w-1/2 rounded-2xl bg-muted animate-pulse" />
               </div>
             ) : chatMessages.length === 0 ? (
-              <div className="mx-auto my-8 max-w-md rounded-2xl border border-dashed border-border bg-card p-6 text-center">
+              <div className="mx-auto my-8 max-w-md px-6 py-4 text-center">
                 <p className="text-sm font-semibold text-foreground">Belum ada chat anggota</p>
                 <p className="mt-1 text-xs text-muted-foreground">Diskusikan catatan, pembagian bab, atau hasil tanya AI bersama teman di sini.</p>
               </div>

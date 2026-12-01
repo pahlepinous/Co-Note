@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=2560, height=1440" />
+    <link rel="stylesheet" href="../shared.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+  </head>
+  <body>
+    <div id="scene-root" data-composition-id="scene-4" data-width="2560" data-height="1440">
+      <div class="bento-stage">
+        <div id="e4-head" class="top-bar">
+          <div>
+            <div class="eyebrow-tag" data-layout-ignore>
+              <span class="eyebrow-dot"></span>
+              <span>04 · KUOTA POIN JELAS</span>
+            </div>
+            <h2 class="editorial-h1">Belajar rutin tanpa bingung soal poin.</h2>
+            <p class="editorial-sub">Transkrip media gratis sampai 50 menit, ditambah jatah poin harian.</p>
+          </div>
+          <div class="brand-badge" data-layout-ignore>
+            <span class="brand-sq">C</span>
+            <span>CoNote</span>
+          </div>
+        </div>
+
+        <div class="quota-bento">
+          <div id="e4-s1" class="bento-card stat-card">
+            <div class="stat-big" data-layout-ignore>0 poin</div>
+            <div class="stat-title">Transkrip Audio &amp; Video</div>
+            <div class="stat-desc">Gratis untuk rekaman hingga 50 menit.</div>
+          </div>
+
+          <div id="e4-s2" class="bento-card stat-card">
+            <div class="stat-big" data-layout-ignore>0 poin</div>
+            <div class="stat-title">Jawaban dari Cache</div>
+            <div class="stat-desc">Pertanyaan mirip tidak memotong kuota.</div>
+          </div>
+
+          <div id="e4-s3" class="bento-card stat-card highlight">
+            <div class="stat-big" data-layout-ignore>30 / hari</div>
+            <div class="stat-title">Poin Gratis Harian</div>
+            <div class="stat-desc">Diisi ulang otomatis tiap pukul 00:00 UTC.</div>
+          </div>
+        </div>
+
+        <div id="e4-footer" class="closing-footer">
+          <span class="footer-msg">Masukkan catatan pertamamu hari ini di CoNote.</span>
+          <span class="cta-chip" data-layout-ignore>Gratis mulai belajar</span>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      tl.fromTo('#e4-head', { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power3.out' }, 0.05)
+        .fromTo(['#e4-s1', '#e4-s2', '#e4-s3'], { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.45, stagger: 0.2, ease: 'power3.out' }, 0.25)
+        .fromTo('#e4-footer', { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power2.out' }, 1.4)
+        // Pulse 30/hari card around local 5.2s ("Ditambah jatah tiga puluh poin gratis setiap hari...")
+        .to('#e4-s3', { scale: 1.04, duration: 0.3, ease: 'power2.out' }, 5.2)
+        .to('#e4-s3', { scale: 1, duration: 0.32, ease: 'power2.inOut' }, 5.6);
+
+      window.__timelines['scene-4'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

@@ -9,6 +9,7 @@ import {
   registerWithEmail,
   signInWithGoogle,
 } from '@/lib/firebase/auth';
+import { useFieldValidation } from '../use-field-validation';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -20,18 +21,18 @@ export default function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { invalid, onFieldBlur, syncFieldIfTouched, onFormInvalid, validateForm } =
+    useFieldValidation<'name' | 'email' | 'password'>();
 
   useEffect(() => {
-    if (!loading && user) {
+    if (!loading && user && !submitting && !googleLoading) {
       router.replace('/notebooks');
     }
-  }, [loading, user, router]);
+  }, [loading, user, submitting, googleLoading, router]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = event.currentTarget;
-    if (!form.checkValidity()) {
-      form.reportValidity();
+    if (!validateForm(event.currentTarget, ['name', 'email', 'password'])) {
       return;
     }
 
@@ -66,9 +67,9 @@ export default function RegisterPage() {
     <main className="min-h-screen flex items-center justify-center px-4 py-10 bg-slate-50">
       <div className="w-full max-w-md bg-white rounded-2xl border border-slate-900/8 shadow-sm p-6 sm:p-8">
         <div className="mb-6 text-center">
-          <div className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-indigo-600 text-white font-bold text-lg mb-3">
+          <Link href="/" className="inline-flex items-center justify-center w-10 h-10 rounded-xl bg-primary text-primary-foreground font-bold text-lg mb-3">
             C
-          </div>
+          </Link>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">
             Buat Akun CoNote
           </h1>
@@ -86,7 +87,7 @@ export default function RegisterPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form method="POST" noValidate onSubmit={handleSubmit} onInvalidCapture={onFormInvalid} className="space-y-4">
           <div className="field min-w-0">
             <label
               htmlFor="register-name"
@@ -102,9 +103,15 @@ export default function RegisterPage() {
               enterKeyHint="next"
               required
               value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
+              onChange={(e) => {
+                setDisplayName(e.target.value);
+                syncFieldIfTouched('name', e.currentTarget);
+              }}
+              onBlur={onFieldBlur('name')}
+              aria-invalid={invalid.name ? 'true' : 'false'}
+              aria-describedby={invalid.name ? 'register-name-error' : undefined}
               disabled={isBusy}
-              className="auth-input w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/15 disabled:opacity-60"
+              className="auth-input min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:opacity-60"
               placeholder="Nama kamu"
             />
             <p id="register-name-error" className="error-msg">
@@ -127,14 +134,23 @@ export default function RegisterPage() {
               name="email"
               type="email"
               autoComplete="email"
+              autoCapitalize="none"
+              autoCorrect="off"
               spellCheck={false}
               enterKeyHint="next"
               required
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              aria-describedby="register-email-hint"
+              onChange={(e) => {
+                setEmail(e.target.value);
+                syncFieldIfTouched('email', e.currentTarget);
+              }}
+              onBlur={onFieldBlur('email')}
+              aria-invalid={invalid.email ? 'true' : 'false'}
+              aria-describedby={
+                invalid.email ? 'register-email-hint register-email-error' : 'register-email-hint'
+              }
               disabled={isBusy}
-              className="auth-input w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/15 disabled:opacity-60"
+              className="auth-input min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:opacity-60"
               placeholder="kamu@contoh.com"
             />
             <p id="register-email-error" className="error-msg">
@@ -162,18 +178,28 @@ export default function RegisterPage() {
                 required
                 minLength={6}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                aria-describedby="register-password-hint"
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  syncFieldIfTouched('password', e.currentTarget);
+                }}
+                onBlur={onFieldBlur('password')}
+                aria-invalid={invalid.password ? 'true' : 'false'}
+                aria-describedby={
+                  invalid.password
+                    ? 'register-password-hint register-password-error'
+                    : 'register-password-hint'
+                }
                 disabled={isBusy}
-                className="auth-input w-full min-w-0 rounded-xl border border-slate-200 bg-white pl-3.5 pr-16 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-600 focus:outline-none focus:ring-2 focus:ring-indigo-600/15 disabled:opacity-60"
+                className="auth-input min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white pl-3.5 pr-16 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:opacity-60"
                 placeholder="Minimal 6 karakter"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 disabled={isBusy}
+                aria-pressed={showPassword}
                 aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md px-2 py-1 text-xs font-medium text-slate-500 hover:text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-600/30 disabled:opacity-60"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-9 min-w-11 rounded-md px-2.5 py-1 text-xs font-medium text-slate-500 hover:text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:opacity-60"
               >
                 {showPassword ? 'Tutup' : 'Lihat'}
               </button>
@@ -186,7 +212,7 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={isBusy}
-            className="w-full rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-[transform,background-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-indigo-700 active:scale-[0.97] disabled:opacity-60 disabled:pointer-events-none"
+            className="pressable min-h-11 w-full rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-xs hover:bg-primary/90 disabled:opacity-60 disabled:pointer-events-none"
           >
             {submitting ? 'Membuat akun...' : 'Buat Akun'}
           </button>
@@ -194,7 +220,7 @@ export default function RegisterPage() {
 
         <div className="my-5 flex items-center gap-3">
           <div className="h-px flex-1 bg-slate-200" />
-          <span className="text-xs font-medium text-slate-400">atau</span>
+          <span className="text-xs font-medium text-slate-500">atau</span>
           <div className="h-px flex-1 bg-slate-200" />
         </div>
 
@@ -202,7 +228,7 @@ export default function RegisterPage() {
           type="button"
           onClick={handleGoogleSignIn}
           disabled={isBusy}
-          className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-[transform,background-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-slate-50 active:scale-[0.97] disabled:opacity-60 disabled:pointer-events-none"
+          className="min-h-11 w-full inline-flex items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition-[transform,background-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-slate-50 active:scale-[0.97] disabled:opacity-60 disabled:pointer-events-none"
         >
           <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -229,7 +255,7 @@ export default function RegisterPage() {
           Sudah punya akun?{' '}
           <Link
             href="/login"
-            className="font-semibold text-indigo-600 hover:text-indigo-700"
+            className="inline-block py-1.5 font-semibold text-indigo-600 hover:text-indigo-700"
           >
             Masuk
           </Link>

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const verifyAuthTokenMock = vi.fn();
-const requireAvailablePointsMock = vi.fn();
-const deductPointsMock = vi.fn();
+const reservePointsMock = vi.fn();
+const refundReservedPointsMock = vi.fn();
+const settleReservedPointsMock = vi.fn();
 const generateGroundedAnswerMock = vi.fn();
 
 interface MockState {
@@ -118,8 +119,9 @@ vi.mock('firebase-admin/firestore', () => ({
 vi.mock('@/lib/firebase/admin', () => ({ adminDb: adminDbMock }));
 vi.mock('@/lib/firebase/verify-token', () => ({ verifyAuthToken: verifyAuthTokenMock }));
 vi.mock('@/lib/firebase/admin-points', () => ({
-  requireAvailablePoints: requireAvailablePointsMock,
-  deductPoints: deductPointsMock,
+  reservePoints: reservePointsMock,
+  refundReservedPoints: refundReservedPointsMock,
+  settleReservedPoints: settleReservedPointsMock,
 }));
 vi.mock('@/lib/ai/chat', () => ({
   buildChatCacheKey: () => 'cache-key-1',
@@ -167,7 +169,13 @@ describe('POST /api/chat', () => {
 
     expect(res.status).toBe(409);
     expect(data.code).toBe('AI_BUSY');
-    expect(requireAvailablePointsMock).not.toHaveBeenCalled();
+    expect(reservePointsMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid notebookId containing slashes with 400', async () => {
+    const { POST } = await import('../route');
+    const res = await POST(makeRequest({ notebookId: 'nb-1/bad', question: 'Halo?' }));
+    expect(res.status).toBe(400);
   });
 
   it('returns 400 when no active source exists and releases its own lockId', async () => {
@@ -195,14 +203,15 @@ describe('POST /api/chat', () => {
     expect(data.cacheHit).toBe(true);
     expect(data.pointsUsed).toBe(0);
     expect(generateGroundedAnswerMock).not.toHaveBeenCalled();
-    expect(deductPointsMock).not.toHaveBeenCalled();
+    expect(reservePointsMock).not.toHaveBeenCalled();
+    expect(settleReservedPointsMock).not.toHaveBeenCalled();
     expect(state.batchSets).toHaveLength(2);
     expect(state.batchSets[0].askedByName).toBe('Budi');
     expect(state.notebookData.aiLock).toBeNull();
   });
 
   it('returns 402 when points are insufficient on cache miss', async () => {
-    requireAvailablePointsMock.mockResolvedValueOnce({
+    reservePointsMock.mockResolvedValueOnce({
       ok: false,
       balance: { totalPoints: 0 },
     });
@@ -213,6 +222,30 @@ describe('POST /api/chat', () => {
     expect(res.status).toBe(402);
     expect(data.code).toBe('INSUFFICIENT_POINTS');
     expect(generateGroundedAnswerMock).not.toHaveBeenCalled();
+    expect(state.notebookData.aiLock).toBeNull();
+  });
+
+  it('refunds reserved point and releases aiLock when AI throws AiServiceError(503)', async () => {
+    const { AiServiceError } = await import('@/lib/ai/gemini-client');
+    const reservation = {
+      amount: 1,
+      spentDaily: 1,
+      spentBonus: 0,
+      balance: { totalPoints: 29 },
+    };
+    reservePointsMock.mockResolvedValueOnce({ ok: true, reservation });
+    generateGroundedAnswerMock.mockRejectedValueOnce(
+      new AiServiceError('Layanan AI sedang sibuk. Coba lagi sebentar.', 503, 'AI_UNAVAILABLE'),
+    );
+    const { POST } = await import('../route');
+    const res = await POST(makeRequest({ notebookId: 'nb-1', question: 'Apa itu AI?' }));
+    const data = await res.json();
+
+    expect(res.status).toBe(503);
+    expect(data.code).toBe('AI_UNAVAILABLE');
+    expect(data.error).toContain('sibuk');
+    expect(refundReservedPointsMock).toHaveBeenCalledWith('user-1', reservation);
+    expect(settleReservedPointsMock).not.toHaveBeenCalled();
     expect(state.notebookData.aiLock).toBeNull();
   });
 });

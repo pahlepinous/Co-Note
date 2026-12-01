@@ -2,9 +2,7 @@ import {
   addDoc,
   collection,
   doc,
-  getDoc,
   getDocs,
-  limit,
   query,
   serverTimestamp,
   updateDoc,
@@ -13,7 +11,7 @@ import {
   type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase/config';
-import type { UserProfile } from '@/types';
+import type { FriendSearchUser } from '@/types';
 
 async function getFriendshipDocsBetween(
   uidA: string,
@@ -48,40 +46,38 @@ async function getFriendshipDocsBetween(
   return docs;
 }
 
-async function getFriendSnapshotProfile(uid: string): Promise<{
-  displayName: string;
-  avatarUrl: string | null;
-}> {
-  const snap = await getDoc(doc(db, 'users', uid));
-  if (!snap.exists()) {
-    return { displayName: 'Pengguna', avatarUrl: null };
-  }
-  const data = snap.data() as Partial<UserProfile>;
-  return {
-    displayName: data.displayName || data.email?.split('@')[0] || 'Pengguna',
-    avatarUrl: data.avatarUrl ?? data.photoURL ?? null,
-  };
-}
-
-export async function searchUserByEmail(email: string): Promise<UserProfile | null> {
+export async function searchUserByEmail(
+  email: string,
+  idToken: string,
+  signal?: AbortSignal,
+): Promise<FriendSearchUser | null> {
   const normalized = email.trim().toLowerCase();
-  if (!normalized) return null;
+  if (!normalized || !idToken) return null;
 
-  const snap = await getDocs(
-    query(collection(db, 'users'), where('email', '==', normalized), limit(1)),
-  );
-  if (snap.empty) return null;
+  const res = await fetch('/api/friends/search', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({ email: normalized }),
+    signal,
+  });
 
-  const userDoc = snap.docs[0];
-  return {
-    ...(userDoc.data() as UserProfile),
-    uid: userDoc.id,
+  const data = (await res.json().catch(() => ({}))) as {
+    user?: FriendSearchUser | null;
+    error?: string;
   };
+  if (!res.ok) {
+    throw new Error(data.error ?? 'Gagal mencari pengguna.');
+  }
+  return data.user ?? null;
 }
 
 export async function sendFriendRequest(
   fromUid: string,
   toUid: string,
+  sender?: { displayName?: string | null; avatarUrl?: string | null },
 ): Promise<string> {
   if (!fromUid || !toUid) {
     throw new Error('ID pengguna tidak valid.');
@@ -105,6 +101,8 @@ export async function sendFriendRequest(
     fromUid,
     toUid,
     status: 'pending',
+    ...(sender?.displayName ? { fromDisplayName: sender.displayName } : {}),
+    ...(sender?.avatarUrl !== undefined ? { fromAvatarUrl: sender.avatarUrl } : {}),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -114,31 +112,26 @@ export async function sendFriendRequest(
 
 export async function acceptFriendRequest(
   friendshipId: string,
-  fromUid: string,
-  toUid: string,
+  idToken: string,
+  signal?: AbortSignal,
 ): Promise<void> {
-  const [fromProfile, toProfile] = await Promise.all([
-    getFriendSnapshotProfile(fromUid),
-    getFriendSnapshotProfile(toUid),
-  ]);
-
-  const batch = writeBatch(db);
-  batch.update(doc(db, 'friendships', friendshipId), {
-    status: 'accepted',
-    updatedAt: serverTimestamp(),
-  });
-  batch.set(doc(db, 'users', fromUid, 'friends', toUid), {
-    displayName: toProfile.displayName,
-    avatarUrl: toProfile.avatarUrl,
-    addedAt: serverTimestamp(),
-  });
-  batch.set(doc(db, 'users', toUid, 'friends', fromUid), {
-    displayName: fromProfile.displayName,
-    avatarUrl: fromProfile.avatarUrl,
-    addedAt: serverTimestamp(),
+  const res = await fetch('/api/friends/accept', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({ friendshipId }),
+    signal,
   });
 
-  await batch.commit();
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    error?: string;
+  };
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error ?? 'Gagal menerima permintaan pertemanan.');
+  }
 }
 
 export async function rejectFriendRequest(friendshipId: string): Promise<void> {

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=2560, height=1440" />
+    <link rel="stylesheet" href="../shared.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+  </head>
+  <body>
+    <div id="scene-root" data-composition-id="scene-2" data-width="2560" data-height="1440">
+      <div class="bento-stage">
+        <div id="e2-head" class="top-bar">
+          <div>
+            <div class="eyebrow-tag" data-layout-ignore>
+              <span class="eyebrow-dot"></span>
+              <span>02 · CACHE JAWABAN</span>
+            </div>
+            <h2 class="editorial-h1">Soal mirip? Jawab tanpa potong poin.</h2>
+            <p class="editorial-sub">Jawaban berulang langsung diambil dari cache bersama rujukan sumbernya.</p>
+          </div>
+          <div class="brand-badge" data-layout-ignore>
+            <span class="brand-sq">C</span>
+            <span>CoNote</span>
+          </div>
+        </div>
+
+        <div class="cache-grid">
+          <div id="e2-left" class="bento-card q-panel">
+            <div class="user-tag-row">
+              <span class="who-pill" data-layout-ignore>Kamu bertanya duluan</span>
+              <span class="cost-badge" data-layout-ignore>1 poin</span>
+            </div>
+            <div class="chat-q">Kenapa katalis mempercepat laju reaksi?</div>
+            <div class="chat-a">
+              Katalis membuka jalur reaksi baru dengan energi aktivasi lebih rendah<span class="cite-chip-em" data-layout-ignore>[1]</span>.
+            </div>
+          </div>
+
+          <div id="e2-right" class="bento-card q-panel">
+            <div class="user-tag-row">
+              <span class="who-pill" data-layout-ignore>Fajar bertanya soal mirip</span>
+              <span id="e2-free" class="cost-badge free-hit" data-layout-ignore>Cache Hit · 0 poin</span>
+            </div>
+            <div class="chat-q">Apa pengaruh katalis pada laju reaksi?</div>
+            <div id="e2-right-a" class="chat-a">
+              Energi aktivasi turun sehingga reaksi berlangsung lebih cepat<span id="e2-cite" class="cite-chip-em" data-layout-ignore>[1]</span>.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      tl.fromTo('#e2-head', { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power3.out' }, 0.05)
+        .fromTo('#e2-left', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.4, ease: 'power3.out' }, 0.2)
+        .fromTo('#e2-right', { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.45, ease: 'power3.out' }, 1.5)
+        // Highlight "0 poin" cache hit badge around local 4.8s ("jawaban dari cache langsung muncul...")
+        .to('#e2-free', { scale: 1.09, duration: 0.25, ease: 'back.out(1.6)' }, 4.8)
+        .to('#e2-free', { scale: 1, duration: 0.25, ease: 'power2.inOut' }, 5.15)
+        // Highlight citation [1] around local 8.5s ("Tetap lengkap dengan nomor rujukan.")
+        .to('#e2-cite', { scale: 1.15, duration: 0.25, ease: 'power2.out' }, 8.5)
+        .to('#e2-cite', { scale: 1, duration: 0.25, ease: 'power2.inOut' }, 8.85);
+
+      window.__timelines['scene-2'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

@@ -3,14 +3,12 @@ import {
   arrayUnion,
   collection,
   doc,
-  getDocs,
   serverTimestamp,
   updateDoc,
   writeBatch,
-  type DocumentReference,
 } from 'firebase/firestore';
 import type { NotebookCoverPreset, NotebookCoverType } from '@/types';
-import { db } from './config';
+import { auth, db } from './config';
 
 export interface NotebookActor {
   uid: string;
@@ -58,17 +56,6 @@ function normalizeNotebookCover(cover?: NotebookCoverInput): NotebookCoverInput 
 
   throw new Error('Tipe cover notebook tidak valid.');
 }
-
-const NOTEBOOK_SUBCOLLECTIONS = [
-  'members',
-  'sources',
-  'notes',
-  'notePresence',
-  'aiMessages',
-  'chatMessages',
-] as const;
-
-const MAX_BATCH_OPS = 450;
 
 export async function createNotebook(
   owner: NotebookActor,
@@ -185,27 +172,23 @@ export async function leaveNotebook(notebookId: string, uid: string): Promise<vo
   await batch.commit();
 }
 
-export async function deleteNotebook(id: string): Promise<void> {
-  const snapshots = await Promise.all(
-    NOTEBOOK_SUBCOLLECTIONS.map((sub) =>
-      getDocs(collection(db, 'notebooks', id, sub)),
-    ),
-  );
-
-  const refsToDelete: DocumentReference[] = [];
-  for (const snap of snapshots) {
-    for (const d of snap.docs) {
-      refsToDelete.push(d.ref);
-    }
+export async function deleteNotebook(id: string, idToken?: string): Promise<void> {
+  const notebookId = id.trim();
+  if (!notebookId) {
+    throw new Error('ID notebook tidak valid.');
   }
-  refsToDelete.push(doc(db, 'notebooks', id));
 
-  for (let i = 0; i < refsToDelete.length; i += MAX_BATCH_OPS) {
-    const chunk = refsToDelete.slice(i, i + MAX_BATCH_OPS);
-    const batch = writeBatch(db);
-    for (const ref of chunk) {
-      batch.delete(ref);
-    }
-    await batch.commit();
+  const token = idToken ?? (await auth.currentUser?.getIdToken());
+  if (!token) {
+    throw new Error('Sesi login tidak aktif. Muat ulang halaman lalu coba lagi.');
+  }
+
+  const res = await fetch(`/api/notebooks/${encodeURIComponent(notebookId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const data = (await res.json().catch(() => ({}))) as { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error ?? 'Gagal menghapus notebook.');
   }
 }

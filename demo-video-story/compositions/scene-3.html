@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=2560, height=1440" />
+    <link rel="stylesheet" href="../shared.css" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+  </head>
+  <body>
+    <div id="scene-root" data-composition-id="scene-3" data-width="2560" data-height="1440">
+      <div class="split-stage">
+        <div id="f3-rail" class="story-rail">
+          <div class="step-badge" data-layout-ignore>
+            <span class="step-dot"></span>
+            <span>03 · STUDIO INTERAKTIF</span>
+          </div>
+          <h2 class="rail-headline">Bingung? Ketuk bagian audionya.</h2>
+          <p class="rail-copy">
+            Dengarkan diskusi di Studio, ketuk bagian yang ingin ditanyakan lagi, atau ekspor jadi PDF.
+          </p>
+          <div class="progress-dots" data-layout-ignore>
+            <span class="p-dot"></span>
+            <span class="p-dot"></span>
+            <span class="p-dot active"></span>
+            <span class="p-dot"></span>
+          </div>
+        </div>
+
+        <div class="stage-canvas">
+          <div id="f3-card" class="app-card">
+            <div class="app-header">
+              <div class="brand-lockup-sm" data-layout-ignore>
+                <span class="brand-mark-sm">C</span>
+                <span>CoNote Studio</span>
+              </div>
+              <div class="nb-pill" data-layout-ignore>Ringkasan Audio · 1.5×</div>
+              <div class="pts-pill" data-layout-ignore>Raka &amp; Dina</div>
+            </div>
+
+            <div class="studio-split">
+              <div class="audio-pane">
+                <div class="audio-bar-card">
+                  <div class="play-btn" data-layout-ignore>
+                    <svg width="26" height="26" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                      <rect x="5" y="4" width="3.5" height="12" rx="1" />
+                      <rect x="11.5" y="4" width="3.5" height="12" rx="1" />
+                    </svg>
+                  </div>
+                  <div class="bars-box">
+                    <div class="bars-row">
+                      <div class="s-bar lit" id="sb1"></div>
+                      <div class="s-bar lit" id="sb2"></div>
+                      <div class="s-bar lit" id="sb3"></div>
+                      <div class="s-bar lit" id="sb4"></div>
+                      <div class="s-bar lit" id="sb5"></div>
+                      <div class="s-bar" id="sb6"></div>
+                      <div class="s-bar" id="sb7"></div>
+                      <div class="s-bar" id="sb8"></div>
+                      <div class="s-bar" id="sb9"></div>
+                      <div class="s-bar" id="sb10"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="dialogue-box">
+                  <div id="f3-d1" class="d-line">
+                    <strong>Raka:</strong> Kenapa teksnya disusun di rumah Laksamana Maeda?
+                  </div>
+                  <div id="f3-d2" class="d-line active">
+                    <strong>Dina:</strong> Karena status diplomatiknya aman dari patroli militer.
+                  </div>
+                </div>
+
+                <div id="f3-ask-btn" class="ask-part-btn" data-layout-ignore>Tanya Bagian Ini ke AI</div>
+              </div>
+
+              <div class="drawer-pane">
+                <div class="export-bar">
+                  <div id="f3-pdf-btn" class="btn-pdf-solid" data-layout-ignore>Unduh PDF</div>
+                  <div class="btn-md-outline" data-layout-ignore>Salin MD</div>
+                </div>
+
+                <div id="f3-drawer" class="drawer-reply">
+                  <span class="drawer-label" data-layout-ignore>PENJELASAN AI · DARI AUDIO</span>
+                  <div class="drawer-text">
+                    Maeda menjamin keamanan rapat agar penyusunan naskah tidak digeledah tentara Jepang [2].
+                  </div>
+                </div>
+
+                <div id="f3-toast" class="saved-toast" data-layout-ignore>
+                  <span>rangkuman-proklamasi.pdf tersimpan</span>
+                  <span>Siap dibaca</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+
+      tl.fromTo('#f3-rail', { opacity: 0, x: -24 }, { opacity: 1, x: 0, duration: 0.45, ease: 'power3.out' }, 0.05)
+        .fromTo('#f3-card', { opacity: 0, y: 24, scale: 0.98 }, { opacity: 1, y: 0, scale: 1, duration: 0.45, ease: 'power3.out' }, 0.1)
+        .set('#f3-drawer', { opacity: 0.25, y: 14 }, 0)
+        .set('#f3-toast', { opacity: 0, y: 14 }, 0);
+
+      // Pulse audio bars softly while listening
+      const sBars = ['#sb1', '#sb2', '#sb3', '#sb4', '#sb5', '#sb6', '#sb7'];
+      [0.6, 1.9, 3.2].forEach((t) => {
+        tl.to(sBars, { scaleY: 1.7, duration: 0.4, stagger: 0.05, ease: 'sine.inOut' }, t)
+          .to(sBars, { scaleY: 0.85, duration: 0.45, stagger: 0.05, ease: 'sine.inOut' }, t + 0.45);
+      });
+
+      // Local ~4.6s ("Ketuk Tanya Bagian Ini") -> button press + drawer slides cleanly in
+      tl.to('#f3-ask-btn', { scale: 0.95, duration: 0.14, ease: 'power2.out' }, 4.6)
+        .to('#f3-ask-btn', { scale: 1, duration: 0.22, ease: 'back.out(1.6)' }, 4.76)
+        .to('#f3-drawer', { opacity: 1, y: 0, duration: 0.4, ease: 'power3.out' }, 4.95)
+        // Local ~8.0s ("atau simpan rangkumannya jadi PDF")
+        .to('#f3-pdf-btn', { scale: 0.95, backgroundColor: '#1d4ed8', duration: 0.15 }, 8.05)
+        .to('#f3-pdf-btn', { scale: 1, duration: 0.2 }, 8.22)
+        .to('#f3-toast', { opacity: 1, y: 0, duration: 0.38, ease: 'back.out(1.5)' }, 8.35);
+
+      window.__timelines['scene-3'] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>

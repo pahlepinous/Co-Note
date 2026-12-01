@@ -19,6 +19,10 @@ next-env.d.ts
 test-results/
 playwright-report/
 
+# hyperframes & deploy caches
+.hyperframes/
+.vercel/
+
 # os & logs
 .DS_Store
 *.log

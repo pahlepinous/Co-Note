@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="id" data-resolution="landscape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <title>CoNote Demo Video</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./shared.css" />
+    <style>
+      #root {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background:
+          radial-gradient(1200px 680px at 50% -10%, rgba(29, 78, 216, 0.08), transparent 70%),
+          var(--bg);
+      }
+      .paper-grid {
+        position: absolute;
+        inset: 0;
+        background-image:
+          linear-gradient(to right, rgba(226, 232, 240, 0.45) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(226, 232, 240, 0.45) 1px, transparent 1px);
+        background-size: 64px 64px;
+        opacity: 0.5;
+        pointer-events: none;
+      }
+      .clip {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+    </style>
+  </head>
+  <body>
+    <div
+      id="root"
+      data-composition-id="main"
+      data-no-timeline
+      data-start="0"
+      data-duration="30.5"
+      data-width="1920"
+      data-height="1080"
+    >
+      <div class="paper-grid"></div>
+
+      <audio
+        id="narration-audio"
+        class="clip"
+        src="./assets/voiceover.wav"
+        data-start="0.2"
+        data-duration="28.35"
+        data-volume="1"
+        data-fade-out="0.3"
+      ></audio>
+
+      <div id="host-scene-1" class="clip" data-composition-id="scene-1" data-composition-src="./compositions/scene-1.html" data-start="0" data-duration="5.7"></div>
+      <div id="host-scene-2" class="clip" data-composition-id="scene-2" data-composition-src="./compositions/scene-2.html" data-start="5.7" data-duration="8.1"></div>
+      <div id="host-scene-3" class="clip" data-composition-id="scene-3" data-composition-src="./compositions/scene-3.html" data-start="13.8" data-duration="8.7"></div>
+      <div id="host-scene-4" class="clip" data-composition-id="scene-4" data-composition-src="./compositions/scene-4.html" data-start="22.5" data-duration="8.0"></div>
+    </div>
+  </body>
+</html>
