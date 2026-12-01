@@ -118,6 +118,30 @@ describe('gemini-client retry, timeout, and error normalization', () => {
     expect(badOp).toHaveBeenCalledTimes(1);
   });
 
+  it('falls back to secondary model on 504 timeout from primary model', async () => {
+    const op = vi.fn(async (model: string, signal: AbortSignal) => {
+      if (model === 'gemini-4-hydrogen') {
+        return await new Promise<string>((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            reject(signal.reason ?? new DOMException('Timeout', 'TimeoutError'));
+          });
+        });
+      }
+      return `ok:${model}`;
+    });
+
+    const out = await callGeminiWithFallback(
+      ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'],
+      op,
+      { timeoutMs: 20, totalTimeoutMs: 200, maxRetries: 1, baseDelayMs: 1 },
+    );
+
+    expect(out).toBe('ok:gemini-3.5-flash-lite');
+    expect(op).toHaveBeenCalledTimes(2);
+    expect(op.mock.calls[0][0]).toBe('gemini-4-hydrogen');
+    expect(op.mock.calls[1][0]).toBe('gemini-3.5-flash-lite');
+  });
+
   it('bounds combined primary + fallback execution within totalTimeoutMs budget', async () => {
     const op = vi.fn(
       (_model: string, signal: AbortSignal) =>

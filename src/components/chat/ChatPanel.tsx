@@ -248,7 +248,7 @@ export function ChatPanel({
         signal: controller.signal,
       });
 
-      const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string; balance?: { totalPoints?: number; subscriptionTier?: 'free' | 'pro' } };
       if (!res.ok) {
         if (res.status === 402 || data.code === 'INSUFFICIENT_POINTS') {
           setNeedsPoints(true);
@@ -257,7 +257,7 @@ export function ChatPanel({
       }
 
       setAiPrompt('');
-      window.dispatchEvent(new Event('conote:points-updated'));
+      window.dispatchEvent(data.balance && typeof data.balance.totalPoints === 'number' ? new CustomEvent('conote:points-updated', { detail: data.balance }) : new Event('conote:points-updated'));
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         return;

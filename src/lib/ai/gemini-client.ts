@@ -18,10 +18,11 @@ export interface GeminiRetryOptions {
 }
 
 const DEFAULT_TIMEOUT_MS = 45_000;
+const DEFAULT_PRIMARY_FALLBACK_TIMEOUT_MS = 22_000;
 const DEFAULT_MAX_RETRIES = 2;
 const DEFAULT_BASE_DELAY_MS = 450;
-// Must stay under LOCK_TTL_MS (90_000ms) in /api/chat so aiLock never expires mid-request.
-const DEFAULT_FALLBACK_BUDGET_MS = 85_000;
+// Must stay under Vercel maxDuration (60_000ms) and /api/chat LOCK_TTL_MS.
+const DEFAULT_FALLBACK_BUDGET_MS = 52_000;
 
 function extractStatusAndMessage(err: unknown): {
   status?: number;
@@ -207,8 +208,17 @@ export async function callGeminiWithFallback<T>(
     const model = uniqueModels[i];
     const hasFallback = i < uniqueModels.length - 1;
     try {
+      const effectiveTimeoutMs =
+        options.timeoutMs ??
+        (hasFallback
+          ? Math.min(
+              DEFAULT_PRIMARY_FALLBACK_TIMEOUT_MS,
+              Math.max(1, Math.floor(remainingMs * 0.45)),
+            )
+          : DEFAULT_TIMEOUT_MS);
       const effectiveOptions: GeminiRetryOptions = {
         ...options,
+        timeoutMs: effectiveTimeoutMs,
         totalTimeoutMs: remainingMs,
         maxRetries: hasFallback ? 0 : Math.min(requestedRetries, 1),
       };
@@ -216,7 +226,10 @@ export async function callGeminiWithFallback<T>(
     } catch (err) {
       lastError = err;
       const normalized = normalizeGeminiError(err);
-      if (!hasFallback || (normalized.status !== 429 && normalized.status !== 503)) {
+      if (
+        !hasFallback ||
+        (normalized.status !== 429 && normalized.status !== 503 && normalized.status !== 504)
+      ) {
         throw normalized;
       }
     }
