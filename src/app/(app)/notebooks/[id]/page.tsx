@@ -180,7 +180,6 @@ export default function NotebookWorkspacePage() {
         </div>
       )}
 
-      {/* Mobile Workspace Pane Switcher (< lg) */}
       <div
         role="tablist"
         aria-label="Panel ruang kerja mobile"
@@ -227,7 +226,6 @@ export default function NotebookWorkspacePage() {
         })}
       </div>
 
-      {/* 3-Column Adaptive Workspace */}
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div
           id={`${mobileTabPrefix}-panel-studio`}

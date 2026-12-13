@@ -107,7 +107,6 @@ export async function exportSummaryToPdf(
     }
   }
 
-  // Header brand stamp
   writeWrapped('CoNote Studio - Rangkuman Belajar', {
     fontSize: 9,
     bold: true,
@@ -116,7 +115,6 @@ export async function exportSummaryToPdf(
   });
   y += 1;
 
-  // Document title
   writeWrapped(summary.title, { fontSize: 17, bold: true, lineHeight: 7.5 });
   if (meta?.notebookTitle || (meta?.sourceTitles && meta.sourceTitles.length > 0)) {
     const subParts: string[] = [];
@@ -136,19 +134,16 @@ export async function exportSummaryToPdf(
   doc.line(margin, y, pageWidth - margin, y);
   y += 6;
 
-  // Overview
   writeWrapped('Gambaran Umum', { fontSize: 12, bold: true, lineHeight: 6 });
   writeWrapped(summary.overview, { fontSize: 10.5, lineHeight: 5.2 });
   y += 4;
 
-  // Key points
   writeWrapped('Poin Penting', { fontSize: 12, bold: true, lineHeight: 6 });
   for (const point of summary.keyPoints) {
     writeWrapped(`- ${point}`, { fontSize: 10.5, lineHeight: 5.2 });
     y += 1;
   }
 
-  // Glossary
   if (summary.glossary.length > 0) {
     y += 3;
     writeWrapped('Istilah Kunci', { fontSize: 12, bold: true, lineHeight: 6 });
@@ -158,7 +153,6 @@ export async function exportSummaryToPdf(
     }
   }
 
-  // Quiz
   if (summary.quiz.length > 0) {
     y += 3;
     writeWrapped('Kuis Singkat', { fontSize: 12, bold: true, lineHeight: 6 });
@@ -173,7 +167,6 @@ export async function exportSummaryToPdf(
     });
   }
 
-  // Footer page numbers
   const totalPages = doc.getNumberOfPages();
   for (let p = 1; p <= totalPages; p++) {
     doc.setPage(p);

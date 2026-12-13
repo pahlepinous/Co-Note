@@ -64,7 +64,6 @@ export function StudioPanel({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  // Interactive audio player state
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
@@ -157,7 +156,6 @@ export function StudioPanel({
     [outputs, selectedId],
   );
 
-  // Reset player state when switching selected audio output
   useEffect(() => {
     setPlaying(false);
     setCurrentTime(0);
@@ -369,7 +367,6 @@ export function StudioPanel({
         collapsed ? 'w-full lg:w-12' : 'w-full lg:w-[320px]'
       }`}
     >
-      {/* Header */}
       <div className={`flex h-12 shrink-0 items-center border-b border-border ${collapsed ? 'justify-between px-3 lg:justify-center lg:px-0.5' : 'justify-between px-3'}`}>
         <h2
           className={`text-xs font-semibold uppercase tracking-wide text-muted-foreground ${
@@ -396,9 +393,7 @@ export function StudioPanel({
         </button>
       </div>
 
-      {/* Body — hidden on desktop when collapsed, always shown when open or on mobile tab */}
       <div className={`flex min-h-0 flex-1 flex-col ${collapsed ? 'lg:hidden' : ''}`}>
-        {/* Two NotebookLM-style studio generators using clean borderless surface-reveal rows */}
         <div className="shrink-0 space-y-1.5 border-b border-border px-3 py-3">
           <button
             type="button"
@@ -469,7 +464,6 @@ export function StudioPanel({
           )}
         </div>
 
-        {/* Status, Lock, and Error banners */}
         {(lockActive || actionError || statusNotice) && (
           <div className="shrink-0 space-y-1.5 border-b border-border px-3 py-2">
             {lockActive && !generatingType && studioLock && (
@@ -495,7 +489,6 @@ export function StudioPanel({
           </div>
         )}
 
-        {/* Saved Outputs Selector + Detail View */}
         <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
           {loadingList ? (
             <div className="space-y-2 py-2">
@@ -511,7 +504,6 @@ export function StudioPanel({
             </div>
           ) : (
             <div className="space-y-3">
-              {/* Compact history switcher if more than 1 output */}
               {outputs.length > 0 && (
                 <ul aria-label="Daftar output Studio" className="space-y-1">
                   {outputs.map((item) => {
@@ -596,7 +588,6 @@ export function StudioPanel({
                 </ul>
               )}
 
-              {/* Active Audio Player View */}
               {activeOutput?.type === 'audio' && (
                 <section aria-label="Pemutar Ringkasan Audio" className="space-y-3 border-t border-border pt-3">
                   <div className="flex items-start justify-between gap-2">
@@ -696,7 +687,6 @@ export function StudioPanel({
                     </>
                   )}
 
-                  {/* Ask / Interrupt CTA */}
                   <button
                     type="button"
                     onClick={handleInterruptAsk}
@@ -709,7 +699,6 @@ export function StudioPanel({
                     Tanya Bagian Ini ke AI
                   </button>
 
-                  {/* Interactive Synced Transcript */}
                   {activeOutput.dialogue && activeOutput.dialogue.length > 0 && (
                     <div className="space-y-1.5">
                       <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -742,7 +731,6 @@ export function StudioPanel({
                 </section>
               )}
 
-              {/* Active Structured Summary + PDF View */}
               {activeOutput?.type === 'summary' && activeOutput.summary && (
                 <section aria-label="Rangkuman Terstruktur" className="space-y-3 border-t border-border pt-3">
                   <div className="flex items-start justify-between gap-2">
@@ -760,7 +748,6 @@ export function StudioPanel({
                     </button>
                   </div>
 
-                  {/* Export Actions */}
                   <div className="flex items-center gap-2">
                     <button
                       type="button"

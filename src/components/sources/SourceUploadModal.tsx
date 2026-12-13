@@ -367,7 +367,6 @@ export function SourceUploadModal({
           </div>
         )}
 
-        {/* File Upload Tab */}
         <div id={`${fileTabId}-panel`} role="tabpanel" aria-labelledby={fileTabId} hidden={activeTab !== 'file'}>
           <form onSubmit={handleFileSubmit} className="mt-4 space-y-4">
             <label
@@ -433,7 +432,6 @@ export function SourceUploadModal({
           </form>
         </div>
 
-        {/* URL Tab */}
         <div id={`${urlTabId}-panel`} role="tabpanel" aria-labelledby={urlTabId} hidden={activeTab !== 'url'}>
           <form onSubmit={handleUrlSubmit} className="mt-4 space-y-4">
             <div>

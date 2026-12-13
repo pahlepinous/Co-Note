@@ -121,7 +121,6 @@ export default function NotebooksPage() {
         </button>
       </div>
 
-      {/* Create Notebook Form */}
       {showForm && (
         <form
           onSubmit={handleCreate}
@@ -231,7 +230,6 @@ export default function NotebooksPage() {
         </form>
       )}
 
-      {/* Search & Ownership Filters */}
       {!loading && notebooks.length > 0 && (
         <search className="mt-6 flex flex-wrap items-center justify-between gap-3">
           <div className="w-full basis-full sm:w-auto sm:basis-auto sm:flex-1 sm:max-w-xs min-w-0">

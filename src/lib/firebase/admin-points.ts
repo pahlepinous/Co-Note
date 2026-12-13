@@ -243,14 +243,6 @@ export async function getPointBalanceWithDemoStatus(uid: string): Promise<{
   });
 }
 
-/** Ensures daily quota reset / Pro expiry is reflected and returns fresh balance. */
-export async function ensureFreshDailyPoints(
-  uid: string
-): Promise<PointBalanceSnapshot> {
-  const { balance } = await getPointBalanceWithDemoStatus(uid);
-  return balance;
-}
-
 export interface PointReservation {
   amount: number;
   spentDaily: number;
@@ -403,20 +395,6 @@ export async function settleReservedPoints(params: {
       ),
     };
   });
-}
-
-/** Checks whether the user has at least `minRequired` points after lazy reset. */
-export async function requireAvailablePoints(
-  uid: string,
-  minRequired: number = 1
-): Promise<
-  | { ok: true; balance: PointBalanceSnapshot }
-  | { ok: false; balance: PointBalanceSnapshot }
-> {
-  const balance = await ensureFreshDailyPoints(uid);
-  return balance.totalPoints >= minRequired
-    ? { ok: true, balance }
-    : { ok: false, balance };
 }
 
 /**

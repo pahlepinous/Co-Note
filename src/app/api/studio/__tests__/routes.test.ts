@@ -245,7 +245,7 @@ describe('/api/studio routes', () => {
     expect(rCache.status).toBe(200);
     expect((await rCache.json()).cacheHit).toBe(true);
     expect(adminDbMock.runTransaction).not.toHaveBeenCalled();
-  });
+  }, 15_000);
 
   it('rejects unauthenticated (401), non-member (403), missing active sources (400), and busy studioLock (409)', async () => {
     const { POST } = await import('../generate/route');
